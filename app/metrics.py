@@ -214,6 +214,18 @@ def get_investment(user, bank=None):
         }
 
 
+def get_goal_spent(user, goal):
+    """Total de saidas do usuario no mes/ano da meta (na categoria da meta, ou sem categoria)."""
+    outflow_qs = Outflow.objects.filter(
+        user=user, created_at__month=goal.month, created_at__year=goal.year,
+    )
+    if goal.category_id is None:
+        outflow_qs = outflow_qs.filter(category__isnull=True)
+    else:
+        outflow_qs = outflow_qs.filter(category_id=goal.category_id)
+    return outflow_qs.aggregate(Sum('value'))['value__sum'] or Decimal('0')
+
+
 def get_goal_progress(user, month=None, year=None):
     if not user or not user.is_authenticated:
         return {
@@ -237,17 +249,7 @@ def get_goal_progress(user, month=None, year=None):
 
     progress_list = []
     for goal in goals:
-        if goal.category is None:
-            outflow_qs = Outflow.objects.filter(
-                user=user, category__isnull=True,
-                created_at__month=month, created_at__year=year,
-            )
-        else:
-            outflow_qs = Outflow.objects.filter(
-                user=user, category=goal.category,
-                created_at__month=month, created_at__year=year,
-            )
-        spent = outflow_qs.aggregate(Sum('value'))['value__sum'] or Decimal('0')
+        spent = get_goal_spent(user, goal)
 
         goal_value = Decimal(goal.value) if not isinstance(goal.value, Decimal) else goal.value
         if goal_value > 0:
@@ -291,17 +293,7 @@ def get_goal_status_counts(user, month=None, year=None):
 
     ok = warning = exceeded = 0
     for goal in goals:
-        if goal.category is None:
-            outflow_qs = Outflow.objects.filter(
-                user=user, category__isnull=True,
-                created_at__month=month, created_at__year=year,
-            )
-        else:
-            outflow_qs = Outflow.objects.filter(
-                user=user, category=goal.category,
-                created_at__month=month, created_at__year=year,
-            )
-        spent = outflow_qs.aggregate(Sum('value'))['value__sum'] or Decimal('0')
+        spent = get_goal_spent(user, goal)
 
         goal_value = Decimal(goal.value) if not isinstance(goal.value, Decimal) else goal.value
         if goal_value > 0:

@@ -23,6 +23,8 @@ from outflows.models import Outflow
 from investments.models import InvestmentAsset
 from categories.models import Category
 from payment.models import CreditCard, Payment
+from goals.models import MONTHS_PT_BR, MonthlyGoal
+from app.metrics import get_goal_spent
 from reportlab.lib.enums import TA_LEFT
 
 STYLE_TITLE = ParagraphStyle(
@@ -69,11 +71,16 @@ TABLE_STYLE = TableStyle([
     ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
 ])
 
-VALID_SECTIONS = ['summary', 'inflows', 'outflows', 'by_category', 'investments', 'credit_card']
+VALID_SECTIONS = ['summary', 'inflows', 'outflows', 'by_category', 'goals', 'investments', 'credit_card']
 
 
 def _fmt(value):
     return f'R$ {Decimal(value):,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def _fmt_signed(value):
+    value = Decimal(value)
+    return f'-{_fmt(-value)}' if value < 0 else _fmt(value)
 
 
 def _truncate(text, max_len=35):
@@ -370,11 +377,125 @@ def _build_credit_card_block(story, user, month, year):
     story.append(Spacer(1, 0.8 * cm))
 
 
+GOAL_WARNING_RATIO = Decimal('0.70')
+
+GOAL_STATUS_LABELS = {
+    'ok': 'Dentro da meta',
+    'warning': 'Atenção',
+    'exceeded': 'Estourada',
+}
+
+GOAL_STATUS_COLORS = {
+    'ok': '#1e7e34',
+    'warning': '#b8860b',
+    'exceeded': '#c82333',
+}
+
+
+def get_goal_report_rows(user, month=None, year=None):
+    """Metas do periodo com gasto, restante, percentual e status (mesmas faixas do dashboard)."""
+    goals = MonthlyGoal.objects.filter(user=user).select_related('category')
+    if month and year:
+        goals = goals.filter(month=month, year=year)
+    goals = goals.order_by('year', 'month', 'category__name')
+
+    rows = []
+    for goal in goals:
+        spent = get_goal_spent(user, goal)
+        ratio = spent / goal.value if goal.value > 0 else Decimal('0')
+        if ratio > 1:
+            status = 'exceeded'
+        elif ratio >= GOAL_WARNING_RATIO:
+            status = 'warning'
+        else:
+            status = 'ok'
+        rows.append({
+            'period': f'{MONTHS_PT_BR.get(goal.month, str(goal.month))[:3]}/{goal.year}',
+            'category': goal.category_display,
+            'goal': goal.value,
+            'spent': spent,
+            'remaining': goal.value - spent,
+            'percentage': (ratio * 100).quantize(Decimal('0.1')),
+            'status': status,
+        })
+    return rows
+
+
+def _build_goals_block(story, user, month, year):
+    rows = get_goal_report_rows(user, month, year)
+
+    story.append(Paragraph('Metas de Gastos', STYLE_SECTION))
+
+    if rows:
+        counts = {key: sum(1 for r in rows if r['status'] == key) for key in GOAL_STATUS_LABELS}
+        story.append(Paragraph(
+            escape(
+                f'{len(rows)} meta(s): {counts["ok"]} dentro da meta, '
+                f'{counts["warning"]} em atenção e {counts["exceeded"]} estourada(s).'
+            ),
+            STYLE_SUBTITLE,
+        ))
+
+    goal_data = [[
+        _cell('Mês'), _cell('Categoria'), _cell('Meta'), _cell('Gasto'),
+        _cell('Restante'), _cell('%'), _cell('Status'),
+    ]]
+    status_styles = []
+
+    total_goal = Decimal('0')
+    total_spent = Decimal('0')
+    for index, row in enumerate(rows, start=1):
+        total_goal += row['goal']
+        total_spent += row['spent']
+        goal_data.append([
+            _cell(row['period']),
+            _cell(_truncate(row['category'], 25)),
+            _cell(_fmt(row['goal'])),
+            _cell(_fmt(row['spent'])),
+            _cell(_fmt_signed(row['remaining'])),
+            _cell(f'{row["percentage"]}%'.replace('.', ',')),
+            Paragraph(
+                f'<font color="{GOAL_STATUS_COLORS[row["status"]]}">'
+                f'<b>{escape(GOAL_STATUS_LABELS[row["status"]])}</b></font>',
+                STYLE_CELL,
+            ),
+        ])
+
+    if not rows:
+        goal_data.append([
+            _cell('Nenhuma meta cadastrada no período'),
+            _cell('-'), _cell('-'), _cell('-'), _cell('-'), _cell('-'), _cell('-'),
+        ])
+    else:
+        goal_data.append([
+            _cell('TOTAL'), _cell(''),
+            _cell(_fmt(total_goal)),
+            _cell(_fmt(total_spent)),
+            _cell(_fmt_signed(total_goal - total_spent)),
+            _cell(''), _cell(''),
+        ])
+        status_styles = [
+            ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#d4edda')),
+            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
+        ]
+
+    goal_table = Table(
+        goal_data,
+        colWidths=[2.2 * cm, 3.8 * cm, 2.4 * cm, 2.4 * cm, 2.4 * cm, 1.6 * cm, 3.2 * cm],
+    )
+    goal_table.setStyle(TABLE_STYLE)
+    if status_styles:
+        goal_table.setStyle(TableStyle(status_styles))
+    story.append(goal_table)
+    story.append(Spacer(1, 0.8 * cm))
+
+
 SECTION_BUILDERS = {
     'summary': _build_summary_block,
     'inflows': _build_inflows_block,
     'outflows': _build_outflows_block,
     'by_category': _build_by_category_block,
+    'goals': _build_goals_block,
     'investments': _build_investments_block,
     'credit_card': _build_credit_card_block,
 }
