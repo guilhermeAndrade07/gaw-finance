@@ -20,16 +20,80 @@
         element.textContent = `R$ ${formatBRL(value)}`;
     };
 
+    const STATUS_BADGE_CLASSES = {
+        open: 'bg-info',
+        closed: 'bg-warning',
+        paid: 'bg-success',
+    };
+
+    const updateInvoice = (invoice) => {
+        if (!invoice) return;
+        const container = document.querySelector(`.js-invoice[data-invoice-id="${invoice.id}"]`);
+        if (!container) return;
+
+        const total = toNumber(invoice.total);
+        const remaining = toNumber(invoice.remaining);
+        const isPaid = invoice.status === 'paid';
+
+        container.dataset.status = invoice.status;
+        container.dataset.total = total.toFixed(2);
+        container.dataset.remaining = remaining.toFixed(2);
+
+        const remainingElement = document.getElementById(`invoice-remaining-${invoice.id}`);
+        if (remainingElement) {
+            remainingElement.textContent = `R$ ${formatBRL(isPaid ? total : remaining)}`;
+        }
+
+        const totalElement = document.getElementById(`invoice-total-${invoice.id}`);
+        if (totalElement) {
+            totalElement.textContent = `de R$ ${formatBRL(total)}`;
+            totalElement.classList.toggle('d-none', isPaid || remaining === total);
+        }
+
+        const badge = document.getElementById(`invoice-status-${invoice.id}`);
+        if (badge) {
+            Object.values(STATUS_BADGE_CLASSES).forEach((cls) => badge.classList.remove(cls));
+            badge.classList.add(STATUS_BADGE_CLASSES[invoice.status] || 'bg-secondary');
+            badge.textContent = invoice.status_label;
+        }
+
+        const payButton = container.querySelector('.js-invoice-pay-btn');
+        if (payButton) payButton.classList.toggle('d-none', isPaid);
+    };
+
+    const updateCredit = (credit) => {
+        if (!credit) return;
+        updateMoneyElement(document.getElementById('credit-used'), toNumber(credit.used));
+        updateMoneyElement(document.getElementById('credit-available'), toNumber(credit.available));
+    };
+
+    // Card do topo: na visão de abertas soma o que falta pagar; na de pagas, o total das faturas pagas.
+    const updateSummaryTotal = () => {
+        const totalElement = document.getElementById('payment-total');
+        if (!totalElement) return;
+        const showingHidden = totalElement.dataset.showingHidden === 'true';
+
+        let sum = 0;
+        document.querySelectorAll('.js-invoice').forEach((container) => {
+            const isPaid = container.dataset.status === 'paid';
+            if (showingHidden) {
+                if (isPaid) sum += toNumber(container.dataset.total);
+            } else if (!isPaid) {
+                sum += toNumber(container.dataset.remaining);
+            }
+        });
+        updateMoneyElement(totalElement, sum);
+    };
+
     document.querySelectorAll('.js-payment-paid-checkbox').forEach((checkbox) => {
         checkbox.addEventListener('change', async (event) => {
-            const isChecked = event.target.checked;
-            const wasChecked = !isChecked;
-            const paymentId = event.target.dataset.paymentId;
+            const target = event.target;
+            const isChecked = target.checked;
+            const paymentId = target.dataset.paymentId;
             const row = document.getElementById(`payment-row-${paymentId}`);
-            const totalElement = document.getElementById('payment-total');
             if (!paymentId || !row) return;
 
-            event.target.disabled = true;
+            target.disabled = true;
 
             try {
                 const endpoint = isChecked
@@ -45,27 +109,20 @@
                 });
 
                 if (!response.ok) throw new Error('Erro ao atualizar compra.');
+                const data = await response.json();
 
-                const showingHidden = totalElement?.dataset.showingHidden === 'true';
-                const currentTotal = toNumber(totalElement?.dataset.total);
-                const rowValue = toNumber(row.dataset.value);
-                const totalDelta = (showingHidden === isChecked) ? rowValue : -rowValue;
-                updateMoneyElement(totalElement, Math.max(currentTotal + totalDelta, 0));
+                const paid = typeof data.paid === 'boolean' ? data.paid : isChecked;
+                target.checked = paid;
+                row.classList.toggle('is-paid', paid);
 
-                const usedElement = document.getElementById('credit-used');
-                const availableElement = document.getElementById('credit-available');
-                if (row.dataset.hasCard === '1' && usedElement && availableElement) {
-                    const creditDir = isChecked ? -1 : 1;
-                    updateMoneyElement(usedElement, Math.max(toNumber(usedElement.dataset.total) + creditDir * rowValue, 0));
-                    updateMoneyElement(availableElement, Math.max(toNumber(availableElement.dataset.total) - creditDir * rowValue, 0));
-                }
-
-                row.style.opacity = isChecked ? '0.5' : '';
-                row.style.textDecoration = isChecked ? 'line-through' : '';
+                updateInvoice(data.invoice);
+                updateCredit(data.credit);
+                updateSummaryTotal();
             } catch (error) {
-                event.target.disabled = false;
-                event.target.checked = wasChecked;
+                target.checked = !isChecked;
                 window.alert('Não foi possível atualizar a compra. Tente novamente.');
+            } finally {
+                target.disabled = false;
             }
         });
     });

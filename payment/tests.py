@@ -571,6 +571,69 @@ class PaymentPaidToggleTests(TestCase):
         self.payment.refresh_from_db()
         self.assertFalse(self.payment.paid)
 
+    def _second_payment(self):
+        return Payment.objects.create(
+            user=self.user, card=self.card, name='Compra Agosto 2',
+            category=self.category, date_payment=date(2026, 8, 6),
+            value=Decimal('20.00'), parcelas=1,
+        )
+
+    def test_invoice_remaining_ignores_paid_payments(self):
+        other = self._second_payment()
+        other.paid = True
+        other.save(update_fields=['paid'])
+        self.payment.refresh_from_db()
+        invoice = self.payment.invoice
+        self.assertEqual(invoice.total, Decimal('100.00'))
+        self.assertEqual(invoice.remaining, Decimal('80.00'))
+
+    def test_mark_paid_returns_reduced_invoice_and_restored_credit(self):
+        self._second_payment()
+        self.client.force_login(self.user)
+
+        data = self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id})).json()
+
+        self.assertTrue(data['paid'])
+        self.assertEqual(data['invoice']['total'], '100.00')
+        self.assertEqual(data['invoice']['remaining'], '20.00')
+        self.assertNotEqual(data['invoice']['status'], 'paid')
+        self.assertEqual(data['credit']['used'], '20.00')
+        self.assertEqual(data['credit']['available'], '980.00')
+
+    def test_mark_unpaid_restores_invoice_and_consumes_credit(self):
+        self._second_payment()
+        self.client.force_login(self.user)
+        self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id}))
+
+        data = self.client.post(reverse('payment_mark_unpaid', kwargs={'pk': self.payment.id})).json()
+
+        self.assertFalse(data['paid'])
+        self.assertEqual(data['invoice']['remaining'], '100.00')
+        self.assertEqual(data['credit']['used'], '100.00')
+        self.assertEqual(data['credit']['available'], '900.00')
+
+    def test_paying_last_item_marks_invoice_paid(self):
+        self.client.force_login(self.user)
+
+        data = self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id})).json()
+
+        self.assertEqual(data['invoice']['status'], 'paid')
+        self.assertEqual(data['invoice']['status_label'], 'Paga')
+        self.assertEqual(data['invoice']['remaining'], '0.00')
+        self.assertEqual(data['credit']['available'], '1000.00')
+
+    def test_invoice_list_open_total_uses_remaining(self):
+        other = self._second_payment()
+        other.paid = True
+        other.save(update_fields=['paid'])
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('invoice_list'), {'card': self.card.id})
+
+        self.assertEqual(response.context['total_open'] + response.context['total_closed'], Decimal('80.00'))
+        self.assertEqual(response.context['credit_used'], Decimal('80.00'))
+        self.assertContains(response, 'de R$ 100,00')
+
 
 class PaymentServiceTests(TestCase):
     def setUp(self):

@@ -70,6 +70,12 @@ class Invoice(models.Model):
         result = self.payments.aggregate(total=Sum('value'))['total']
         return result or Decimal('0.00')
 
+    @property
+    def remaining(self):
+        """Valor ainda a pagar: soma apenas das compras não pagas."""
+        result = self.payments.filter(paid=False).aggregate(total=Sum('value'))['total']
+        return result or Decimal('0.00')
+
     def __str__(self):
         return f'{self.card.name} - Fech. {self.closing_date} - Venc. {self.due_date}'
 

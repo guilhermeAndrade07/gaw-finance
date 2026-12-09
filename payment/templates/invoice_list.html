@@ -168,26 +168,23 @@
           </h5>
         </div>
       </div>
-      <div class="d-flex align-items-center gap-3">
-        {% if invoice.status == 'open' %}
-          <span class="badge bg-info rounded-pill">Aberta</span>
-        {% elif invoice.status == 'closed' %}
-          <span class="badge bg-warning rounded-pill">Fechada</span>
-        {% else %}
-          <span class="badge bg-success rounded-pill">Paga</span>
-        {% endif %}
-        <h5 class="m-0 fw-medium text-success">R$ {{ invoice.total|floatformat:"2g" }}</h5>
-        {% if invoice.status != 'paid' %}
-          <button
-            type="button"
-            class="btn btn-ghost-success btn-sm btn-icon js-invoice-pay-btn"
-            data-invoice-id="{{ invoice.id }}"
-            title="Marcar como Paga"
-          >
-            <iconify-icon icon="mdi:check-circle" class="font-18"></iconify-icon>
-          </button>
-        {% endif %}
+      {% with remaining=invoice.remaining total=invoice.total %}
+      <div class="d-flex align-items-center gap-3 js-invoice" data-invoice-id="{{ invoice.id }}" data-status="{{ invoice.status }}" data-remaining="{{ remaining }}" data-total="{{ total }}">
+        <span id="invoice-status-{{ invoice.id }}" class="badge rounded-pill {% if invoice.status == 'open' %}bg-info{% elif invoice.status == 'closed' %}bg-warning{% else %}bg-success{% endif %}">{{ invoice.get_status_display }}</span>
+        <div class="text-end">
+          <h5 id="invoice-remaining-{{ invoice.id }}" class="m-0 fw-medium text-success">R$ {% if invoice.status == 'paid' %}{{ total|floatformat:"2g" }}{% else %}{{ remaining|floatformat:"2g" }}{% endif %}</h5>
+          <small id="invoice-total-{{ invoice.id }}" class="text-muted font-12{% if invoice.status == 'paid' or remaining == total %} d-none{% endif %}">de R$ {{ total|floatformat:"2g" }}</small>
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost-success btn-sm btn-icon js-invoice-pay-btn{% if invoice.status == 'paid' %} d-none{% endif %}"
+          data-invoice-id="{{ invoice.id }}"
+          title="Marcar como Paga"
+        >
+          <iconify-icon icon="mdi:check-circle" class="font-18"></iconify-icon>
+        </button>
       </div>
+      {% endwith %}
     </div>
     <div id="collapse-{{ invoice.id }}" class="accordion-collapse collapse" aria-labelledby="heading-{{ invoice.id }}" data-bs-parent="#invoicesAccordion">
       <div class="card-body pt-2">
@@ -206,7 +203,7 @@
             </thead>
             <tbody>
               {% for pay in invoice.prefetched_payments %}
-              <tr id="payment-row-{{ pay.id }}" data-value="{{ pay.value|default_if_none:'0' }}" data-has-card="{% if pay.card %}1{% else %}0{% endif %}">
+              <tr id="payment-row-{{ pay.id }}" class="{% if pay.paid %}is-paid{% endif %}" data-invoice-id="{{ invoice.id }}" data-value="{{ pay.value|default_if_none:'0' }}">
                 <td><h5 class="m-0 fw-medium">{{ pay.name }}</h5></td>
                 <td>{{ pay.category|default:"-" }}</td>
                 <td>{{ pay.date_payment|date:"d/m/Y" }}</td>
@@ -248,6 +245,6 @@
 {% endif %}
 
 {% load static %}
-<script src="{% static 'app/js/payment_actions.js' %}?v=20261019-1"></script>
+<script src="{% static 'app/js/payment_actions.js' %}?v=20261209-1"></script>
 
 {% endblock %}

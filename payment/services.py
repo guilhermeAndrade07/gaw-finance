@@ -94,13 +94,22 @@ def _validate_payment_owner(user, card, category):
         raise ValidationError('A categoria informada não pertence ao usuario autenticado.')
 
 
-def _validate_credit_limit(user, card, value):
+def get_card_credit_summary(user, card):
+    """Limite, valor utilizado (compras não pagas) e disponível do cartão."""
     credit_used = Payment.objects.filter(
         user=user,
         card=card,
         paid=False,
     ).aggregate(total=Sum('value'))['total'] or Decimal('0.00')
-    credit_available = max(card.credit_limit - credit_used, Decimal('0.00'))
+    return {
+        'limit': card.credit_limit,
+        'used': credit_used,
+        'available': max(card.credit_limit - credit_used, Decimal('0.00')),
+    }
+
+
+def _validate_credit_limit(user, card, value):
+    credit_available = get_card_credit_summary(user, card)['available']
 
     if value > credit_available:
         raise ValidationError(

@@ -5,8 +5,6 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse_lazy
 from django.http import JsonResponse
 from django.http import HttpResponseRedirect
-from django.db.models import Sum, Value
-from django.db.models.functions import Coalesce
 from django.views import View
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404
@@ -16,6 +14,7 @@ from banks.models import Bank
 from . import models, forms, serializers
 from .services import (
     assign_invoice_to_payment,
+    get_card_credit_summary,
     mark_invoice_paid,
     mark_invoice_unpaid,
     mark_payment_paid,
@@ -163,14 +162,40 @@ class PaymentRetriveUpdateDestroyAPIView(UserScopedAPIMixin, generics.RetrieveUp
     serializer_class = serializers.PaymentSerializer
 
 
+def _money(value):
+    return str(Decimal(value).quantize(Decimal('0.01')))
+
+
+def _payment_state_payload(user, payment):
+    """Estado atualizado (fatura e limite do cartão) após marcar/desmarcar uma compra."""
+    payload = {'success': True, 'paid': payment.paid, 'invoice': None, 'credit': None}
+
+    if payment.invoice_id:
+        invoice = models.Invoice.objects.get(pk=payment.invoice_id)
+        payload['invoice'] = {
+            'id': invoice.pk,
+            'total': _money(invoice.total),
+            'remaining': _money(invoice.remaining),
+            'status': invoice.status,
+            'status_label': invoice.get_status_display(),
+        }
+
+    if payment.card_id:
+        credit = get_card_credit_summary(user, payment.card)
+        payload['credit'] = {key: _money(value) for key, value in credit.items()}
+
+    return payload
+
+
 class PaymentMarkAsPaidView(LoginRequiredMixin, View):
     def post(self, request, pk):
         get_object_or_404(models.Payment, pk=pk, user=request.user)
         payment = mark_payment_paid(user=request.user, payment_id=pk)
 
+        payload = _payment_state_payload(request.user, payment)
         if not getattr(payment, '_status_changed', False):
-            return JsonResponse({'success': True, 'already_paid': True})
-        return JsonResponse({'success': True})
+            payload['already_paid'] = True
+        return JsonResponse(payload)
 
 
 class PaymentMarkAsUnpaidView(LoginRequiredMixin, View):
@@ -178,9 +203,10 @@ class PaymentMarkAsUnpaidView(LoginRequiredMixin, View):
         get_object_or_404(models.Payment, pk=pk, user=request.user)
         payment = mark_payment_unpaid(user=request.user, payment_id=pk)
 
+        payload = _payment_state_payload(request.user, payment)
         if not getattr(payment, '_status_changed', False):
-            return JsonResponse({'success': True, 'already_unpaid': True})
-        return JsonResponse({'success': True})
+            payload['already_unpaid'] = True
+        return JsonResponse(payload)
 
 
 class InvoiceListView(LoginRequiredMixin, ListView):
@@ -246,9 +272,9 @@ class InvoiceListView(LoginRequiredMixin, ListView):
         total_paid = Decimal('0.00')
         for inv in invoices:
             if inv.status == models.Invoice.OPEN:
-                total_open += inv.total
+                total_open += inv.remaining
             elif inv.status == models.Invoice.CLOSED:
-                total_closed += inv.total
+                total_closed += inv.remaining
             elif inv.status == models.Invoice.PAID:
                 total_paid += inv.total
 
@@ -256,13 +282,10 @@ class InvoiceListView(LoginRequiredMixin, ListView):
         credit_used = Decimal('0.00')
         credit_available = Decimal('0.00')
         if selected_card:
-            credit_limit = selected_card.credit_limit
-            credit_used = models.Payment.objects.filter(
-                user=self.request.user, card=selected_card, paid=False,
-            ).aggregate(
-                total=Coalesce(Sum('value'), Value(Decimal('0.00')))
-            )['total']
-            credit_available = max(credit_limit - credit_used, Decimal('0.00'))
+            credit = get_card_credit_summary(self.request.user, selected_card)
+            credit_limit = credit['limit']
+            credit_used = credit['used']
+            credit_available = credit['available']
 
         context['cards'] = cards
         context['selected_card'] = selected_card

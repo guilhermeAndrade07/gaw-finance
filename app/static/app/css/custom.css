@@ -358,3 +358,9 @@ html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu {
     width: 100%;
   }
 }
+
+/* Compras pagas na lista de faturas */
+tr.is-paid > td {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
