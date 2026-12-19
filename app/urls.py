@@ -2,6 +2,8 @@ from django.contrib import admin
 from django.urls import path, include
 from django.contrib.auth import views as auth_views
 
+from oauth2_provider import urls as oauth2_urls
+
 from accounts.views import LoginView
 from . import views
 
@@ -22,6 +24,10 @@ urlpatterns = [
     path('', include('accounts.urls')),
     path('api/v1/', include('authentication.urls')),
     path('dj-celery-panel/', include('dj_celery_panel.urls')),
+
+    # OAuth 2.1 (servidor de autorização do Assistente de IA / MCP)
+    path('', include((oauth2_urls.metadata_urlpatterns, 'oauth2_provider'), namespace='oauth2_metadata')),
+    path('oauth/', include((oauth2_urls.base_urlpatterns + oauth2_urls.dcr_urlpatterns, 'oauth2_provider'))),
 
     path('', include('banks.urls')),
     path('', include('categories.urls')),

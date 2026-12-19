@@ -114,6 +114,8 @@ INSTALLED_APPS = [
     'reports',
     'goals',
     'auditing',
+    'oauth2_provider',
+    'assistant',
 ]
 
 LOGIN_URL = 'login'
@@ -318,6 +320,45 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 200
 AUDIT_RETENTION_DAYS = 365
 BACKUP_RETENTION_DAYS = 30
+
+# Assistente de IA (MCP + OAuth)
+GAW_PUBLIC_URL = env('GAW_PUBLIC_URL', default='http://localhost:8000').rstrip('/')
+MCP_RESOURCE_URL = env('MCP_RESOURCE_URL', default='http://localhost:8001/mcp').rstrip('/')
+MCP_ALLOWED_HOSTS = env.list('MCP_ALLOWED_HOSTS', default=['localhost:*', '127.0.0.1:*'])
+MCP_ALLOWED_ORIGINS = env.list('MCP_ALLOWED_ORIGINS', default=[GAW_PUBLIC_URL])
+ASSISTANT_CONNECTION_MAX_DAYS = 90
+
+OAUTH2_PROVIDER = {
+    'SCOPES': {
+        'finance:read': 'Consultar seus dados financeiros',
+        'finance:write': 'Registrar entradas e saídas',
+    },
+    'DEFAULT_SCOPES': ['finance:read'],
+    'OIDC_ISS_ENDPOINT': GAW_PUBLIC_URL,
+    'ACCESS_TOKEN_EXPIRE_SECONDS': 3600,
+    'AUTHORIZATION_CODE_EXPIRE_SECONDS': 60,
+    'REFRESH_TOKEN_EXPIRE_SECONDS': ASSISTANT_CONNECTION_MAX_DAYS * 24 * 3600,
+    'ROTATE_REFRESH_TOKEN': True,
+    'REFRESH_TOKEN_REUSE_PROTECTION': True,
+    'REQUEST_APPROVAL_PROMPT': 'force',
+    'PKCE_REQUIRED': True,
+    'ALLOW_LOCALHOST_LOOPBACK': True,
+    'DCR_ENABLED': True,
+    'DCR_REGISTRATION_PERMISSION_CLASSES': ('oauth2_provider.dcr.AllowAllDCRPermission',),
+    'CIMD_ENABLED': True,
+    'OAUTH2_RESPONSE_TYPES_SUPPORTED': ['code'],
+    'OAUTH2_GRANT_TYPES_SUPPORTED': ['authorization_code', 'refresh_token'],
+    'OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED': ['none', 'client_secret_post', 'client_secret_basic'],
+    'COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT': True,
+    'COMPLIANT_BCP_RFC9700_PASSWORD_GRANT': True,
+    'COMPLIANT_BCP_RFC9700_PKCE_METHOD': True,
+    'COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT': True,
+    'COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS': True,
+    'COMPLIANT_BCP_RFC9700_TOKEN_STORAGE': True,
+    'COMPLIANT_BCP_RFC9700_REFRESH_TOKEN': True,
+    'COMPLIANT_BCP_RFC9700_REDIRECT_URI_MATCHING': True,
+    'COMPLIANT_BCP_RFC9700_PKCE_REQUIRED': True,
+}
 
 # Celery
 CELERY_BROKER_URL = env('CELERY_BROKER_URL', default='amqp://guest:guest@localhost:5672//')
