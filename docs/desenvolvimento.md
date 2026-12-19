@@ -136,7 +136,6 @@ gaw-finance/
 ├── goals/            # Metas de gasto mensal
 ├── investments/      # Investimentos
 ├── reports/          # Relatorios PDF
-├── integrations/     # WhatsApp via Evolution API
 ├── auditing/         # Registros de auditoria
 ├── traefik/          # Config do Traefik
 ├── scripts/          # deploy.sh, backup.sh

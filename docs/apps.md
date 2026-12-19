@@ -16,7 +16,6 @@ graph LR
     Signatures[signatures]
     Investments[investments]
     Reports[reports]
-    Integrations[integrations]
     Goals[goals]
 
     App --> Accounts
@@ -30,7 +29,6 @@ graph LR
     App --> Signatures
     App --> Investments
     App --> Reports
-    App --> Integrations
     App --> Goals
 ```
 
@@ -166,17 +164,3 @@ Contas bancarias com saldo controlado.
 - **Banco principal**: flag `is_main` com constraint de unicidade por usuario (`unique_main_bank_per_user`); ordenacao `[-is_main, name]` propaga para listas, selects e dashboard
 - **Service**: `set_main_bank()` (transacional com lock) e `ensure_main_bank()` (promove o primeiro banco do usuario)
 - **Rota**: `banks/<pk>/set-main/` (POST) - define o banco como principal
-
-## integrations
-
-Integracao com WhatsApp via Evolution API com interpretacao por LLM.
-
-**Fluxo**: WhatsApp -> Evolution API -> Webhook `/api/v1/whatsapp/webhook/` -> Task Celery -> LLM interpreta -> services (outflows/inflows/reports) -> resposta via Evolution API.
-
-- **Modelos**: `WhatsAppBinding` (user, phone E.164, is_active — cadastrado no Admin), `WhatsAppMessageLog` (message_id unico para idempotencia, raw_body, intent, status, resposta)
-- **Webhook**: valida `X-Webhook-Secret`, ignora numeros nao vinculados e mensagens duplicadas; extrai o numero por `remoteJidAlt`/`remoteJid`, exigindo phone numerico com ate 20 digitos (jids invalidos sao ignorados com log de aviso)
-- **LLM**: providers `opencode` e `openai` (endpoints compatíveis com API OpenAI), configurados via `LLM_PROVIDER`/`LLM_API_KEY`/`LLM_BASE_URL`/`LLM_MODEL`
-- **Resolvers**: busca fuzzy de `Bank` e `Category` por nome, sempre escopada no usuario
-- **Handlers**: registra despesas (`register_outflow`), receitas (`register_inflow`) e responde consultas (gastos do mes, por categoria, saldo de banco, ultimas despesas)
-- **Tasks**: `process_whatsapp_message` (interpreta e executa), `send_whatsapp_reply` (envia resposta)
-- **Variaveis**: `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE_NAME`, `WHATSAPP_WEBHOOK_SECRET`
