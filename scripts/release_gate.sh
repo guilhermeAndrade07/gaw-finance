@@ -20,7 +20,12 @@ export SECRET_KEY="${SECRET_KEY:-test-key}"
 export DEBUG="${DEBUG:-False}"
 
 echo "=== Python dependencies audit ==="
-"$PYTHON" -m pip_audit -r requirements.txt --progress-spinner off
+# PYSEC-2026-4146 (PyJWT): ainda sem versão corrigida. Só afeta quem reutiliza o
+# mesmo dict "options" entre chamadas de jwt.decode(); o projeto não chama o PyJWT
+# diretamente e o simplejwt cria um dict novo a cada chamada. Remover este ignore
+# quando o PyJWT publicar a correção.
+"$PYTHON" -m pip_audit -r requirements.txt --progress-spinner off \
+    --ignore-vuln PYSEC-2026-4146
 
 echo "=== Python lint ==="
 "$PYTHON" -m flake8 .

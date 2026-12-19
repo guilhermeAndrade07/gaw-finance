@@ -172,7 +172,7 @@ class OwnerInviteTests(TestCase):
 
     def test_invite_accept_creates_default_categories(self):
         token = Invite.generate_token()
-        invite = Invite.objects.create(
+        Invite.objects.create(
             email='owner@gawfinance.com',
             token_hash=Invite.hash_token(token),
             is_superuser=True,
