@@ -1,6 +1,7 @@
 import base64
 import io
 import re
+from urllib.parse import urlencode
 
 import pyotp
 import qrcode
@@ -13,7 +14,7 @@ from django.contrib.auth.models import User
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.generic import ListView
 
@@ -29,7 +30,7 @@ from .forms import (
     MFAVerifyForm,
     PasswordChangeFormStyled,
 )
-from .middleware import mfa_verification_is_valid
+from .middleware import mfa_verification_is_valid, safe_next_url
 from .models import Account, Invite, MFASetup, RecoveryCode
 from .rate_limit import (
     is_invite_rate_limited,
@@ -154,11 +155,20 @@ def account_edit(request):
     return render(request, 'account_edit.html', {'form': form, 'account': account})
 
 
+def redirect_to_mfa_with_next(request, view_name):
+    """Vai de uma tela de MFA para a outra levando adiante o ?next= já validado."""
+    next_url = safe_next_url(request, default='')
+    if next_url:
+        url = f"{reverse(view_name)}?{urlencode({'next': next_url})}"
+        return redirect(url)
+    return redirect(view_name)
+
+
 @login_required(login_url='login')
 def mfa_setup(request):
     setup, _ = MFASetup.objects.get_or_create(user=request.user)
     if setup.confirmed_at:
-        return redirect('mfa_verify')
+        return redirect_to_mfa_with_next(request, 'mfa_verify')
 
     if not setup.secret:
         setup.secret = pyotp.random_base32()
@@ -210,6 +220,7 @@ def mfa_setup(request):
                 return render(request, 'accounts/mfa_setup.html', {
                     'recovery_codes': recovery_codes,
                     'setup_completed': True,
+                    'next_url': safe_next_url(request),
                 })
 
             form.add_error('code', 'Código inválido. Tente novamente.')
@@ -248,10 +259,10 @@ def mfa_verify(request):
         confirmed_at__isnull=False,
     ).first()
     if not setup:
-        return redirect('mfa_setup')
+        return redirect_to_mfa_with_next(request, 'mfa_setup')
 
     if mfa_verification_is_valid(request.session, request.user.pk):
-        return redirect('/')
+        return redirect(safe_next_url(request))
 
     if request.method == 'POST':
         if is_mfa_rate_limited(request, request.user):
@@ -297,7 +308,7 @@ def mfa_verify(request):
                     description='MFA verificado.',
                     request=request,
                 )
-                return redirect('/')
+                return redirect(safe_next_url(request))
             record_audit_event(
                 action=actions.MFA_VERIFY_FAILURE,
                 user=request.user,

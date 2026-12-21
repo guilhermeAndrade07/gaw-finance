@@ -5,6 +5,11 @@ from django.contrib.auth import views as auth_views
 from oauth2_provider import urls as oauth2_urls
 
 from accounts.views import LoginView
+from assistant.views import (
+    AssistantAuthorizationView,
+    AssistantClientManagementView,
+    AssistantClientRegistrationView,
+)
 from . import views
 
 
@@ -27,6 +32,15 @@ urlpatterns = [
 
     # OAuth 2.1 (servidor de autorização do Assistente de IA / MCP)
     path('', include((oauth2_urls.metadata_urlpatterns, 'oauth2_provider'), namespace='oauth2_metadata')),
+    # Versões do GAW Finance (MFA, consentimento, regra de redirect) têm precedência
+    # sobre as views padrão da toolkit nas mesmas rotas.
+    path('oauth/authorize/', AssistantAuthorizationView.as_view(), name='assistant_authorize'),
+    path('oauth/register/', AssistantClientRegistrationView.as_view(), name='assistant_register'),
+    path(
+        'oauth/register/<str:client_id>/',
+        AssistantClientManagementView.as_view(),
+        name='assistant_register_management',
+    ),
     path('oauth/', include((oauth2_urls.base_urlpatterns + oauth2_urls.dcr_urlpatterns, 'oauth2_provider'))),
 
     path('', include('banks.urls')),

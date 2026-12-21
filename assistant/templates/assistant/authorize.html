@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Autorizar acesso — GAW Finance{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-center" style="min-height: 65vh;">
+  <div class="card shadow-sm w-100" style="max-width: 520px;">
+    <div class="card-body p-4">
+      {% if not error %}
+        <h4 class="fw-semibold mb-1 text-center">
+          {{ application.name|default:"Uma IA" }} quer acessar sua conta
+        </h4>
+        <p class="text-muted text-center mb-4">
+          Conectado como <strong>{{ user.email|default:user.username }}</strong>
+        </p>
+
+        <form id="authorizationForm" method="post">
+          {% csrf_token %}
+          {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+
+          <p class="fw-semibold mb-2">Ela poderá:</p>
+          <ul class="list-unstyled mb-3">
+            <li class="d-flex align-items-start gap-2 mb-2">
+              <span class="text-success">&#10003;</span>
+              <span>Consultar seus dados financeiros (saldos, entradas, saídas, cartões, metas e investimentos)</span>
+            </li>
+            {% if requests_write %}
+              <li class="mb-2">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="grant_write" value="1" id="grantWrite" checked>
+                  <label class="form-check-label" for="grantWrite">
+                    Registrar entradas e saídas em seu nome
+                  </label>
+                </div>
+                <small class="text-muted d-block ms-4">Desmarque para conceder só leitura.</small>
+              </li>
+            {% endif %}
+          </ul>
+
+          <div class="alert alert-light border small mb-4">
+            A IA <strong>não</strong> poderá editar nem excluir registros. A conexão vale por
+            {{ connection_days }} dias e pode ser desfeita a qualquer momento.
+            {% if redirect_host %}
+              Depois de autorizar você voltará para <strong>{{ redirect_host }}</strong>.
+            {% endif %}
+          </div>
+
+          {% if form.errors %}
+            <div class="alert alert-danger">Não foi possível processar a autorização. Tente novamente.</div>
+          {% endif %}
+
+          <div class="d-flex gap-2 justify-content-center">
+            <button type="submit" class="btn btn-light">Cancelar</button>
+            <button type="submit" name="allow" value="true" class="btn btn-primary">Autorizar</button>
+          </div>
+        </form>
+      {% else %}
+        <h4 class="fw-semibold mb-2 text-center">Não foi possível autorizar</h4>
+        <p class="text-muted text-center mb-1">{{ error.description|default:error.error }}</p>
+        <p class="text-center mb-0"><a href="/" class="btn btn-light mt-3">Voltar ao início</a></p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

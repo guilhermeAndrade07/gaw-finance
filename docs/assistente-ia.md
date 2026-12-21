@@ -49,7 +49,7 @@ Traefik
   transporte Streamable HTTP *stateless*. Atua só como *resource server*: valida no
   banco o token emitido pelo Django (checksum SHA-256, validade, usuário ativo e
   **resource = URL do MCP**, RFC 8707) e chama os services do Django.
-- **Banco**: só tabelas **novas** (as da django-oauth-toolkit). Nenhuma tabela existente
+- **Banco**: só tabelas **novas** (as da django-oauth-toolkit e `assistant_assistantconnection`). Nenhuma tabela existente
   é alterada.
 
 ### Variáveis de ambiente
@@ -94,7 +94,7 @@ e geram evento de auditoria identificando a IA.
 | # | Etapa | Status |
 |---|---|---|
 | 0 | Teste de viabilidade (OAuth + MCP mínimo, fluxo completo em localhost) | ✅ concluída |
-| 1 | Servidor de autorização: tela de consentimento, MFA, 90 dias, auditoria | pendente |
+| 1 | Servidor de autorização: tela de consentimento, MFA, 90 dias, auditoria | ✅ concluída |
 | 2 | MCP: ferramentas de consulta + testes de isolamento entre usuários | pendente |
 | 3 | MCP: lançar entrada/saída + checagem de `finance:write` | pendente |
 | 4 | Aba Assistente de IA + "Minhas conexões" | pendente |
@@ -115,7 +115,7 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
 - refresh rotaciona o token e mantém o vínculo com o MCP (com ou sem `resource`);
 - token "só leitura" recebe apenas `finance:read`.
 
-### Pontos a resolver na etapa 1 (achados no teste)
+### Pontos levantados no teste (resolvidos na etapa 1, exceto o 6)
 
 1. **MFA perde o `next`**: o middleware de MFA redireciona para `/mfa/verify/` sem guardar a
    URL de autorização; após o MFA o usuário cairia no dashboard. Preservar o `next`.
@@ -129,6 +129,31 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
 5. **Limite absoluto de 90 dias**: o refresh token rotaciona; precisa de checagem pela data da
    autorização original.
 6. **CIMD** só pode ser testado com URL HTTPS pública (etapa 6).
+
+## Resultado da etapa 1
+
+### O que foi feito
+
+| Ponto | Solução |
+|---|---|
+| MFA perdia o `next` | `accounts/middleware.py` guarda a URL atual em `?next=` (só em GET) ao mandar para `/mfa/setup/` ou `/mfa/verify/`; as duas telas voltam para ela depois do código. O `next` é validado (`url_has_allowed_host_and_scheme`): só caminhos do próprio site. |
+| MFA para todos | `AssistantAuthorizationView` (`assistant/views.py`) exige MFA configurado **e** verificado de qualquer usuário antes de mostrar o consentimento (a validade da verificação continua 24 h, como no resto do sistema). |
+| CSP bloqueava o *Autorizar* | A tela de consentimento envia CSP própria: igual à global, mas com `form-action 'self' <origem do redirect>`. As demais páginas mantêm `form-action 'self'`. Validado no Chromium com redirect para loopback. |
+| Redirect `http` | `assistant/oauth.py`: `https` para qualquer host; `http` **só** para `127.0.0.1`, `[::1]` e `localhost`. Aplicado no registro dinâmico (`/oauth/register/`, recusa com `invalid_redirect_uri`) e na autorização (mesmo que um redirect `http` externo esteja no banco). O aviso `oauth2_provider.W008` foi silenciado com justificativa em `settings.py`. |
+| Limite absoluto de 90 dias | Nova tabela `assistant_assistantconnection`: uma linha por autorização (família de refresh tokens), com `authorized_at` e `expires_at`. O refresh é recusado após o prazo (a família inteira é revogada) e nenhum access token renovado passa do prazo. |
+| Tela de consentimento | Mostra a IA, a conta logada, o que ela poderá fazer, o prazo de 90 dias e para onde o usuário volta. Se a IA pedir escrita, há uma caixa (marcada) para conceder só leitura. `approval_prompt=auto` enviado pela IA é ignorado: o consentimento é sempre pedido. |
+| Auditoria | Eventos `assistant.authorize.success` / `.denied`, `assistant.client.register` / `.register.rejected`, `assistant.redirect_uri.rejected` e `assistant.connection.expired`. |
+| Abuso do registro aberto | `/oauth/register/` limitado a 20 registros por IP por hora (`AUTH_RATE_LIMITS['oauth_register']`). |
+
+### Testes
+
+- 27 testes automatizados em `assistant/tests.py` (MFA com retorno, CSP, escopos, recusa,
+  política de redirect, registro dinâmico, limite de 90 dias, rotação).
+- Fluxo ponta a ponta com Django + servidor MCP rodando sobre uma **cópia** do banco:
+  19/19 verificações (descoberta, registro, login → MFA → consentimento, token só leitura,
+  chamada da ferramenta, refresh e reuso recusado).
+- Teste manual no Chromium: login → MFA → consentimento → *Autorizar* chega ao callback
+  em `127.0.0.1` com `code`, `state` e `iss`.
 
 ## Limitações conhecidas
 

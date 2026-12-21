@@ -244,6 +244,7 @@ AUTH_RATE_LIMITS = {
     'mfa_setup': {'limit': 8, 'window_seconds': 300},
     'mfa_verify': {'limit': 8, 'window_seconds': 300},
     'invite_accept': {'limit': 10, 'window_seconds': 3600},
+    'oauth_register': {'limit': 20, 'window_seconds': 3600},
 }
 
 
@@ -328,12 +329,23 @@ MCP_ALLOWED_HOSTS = env.list('MCP_ALLOWED_HOSTS', default=['localhost:*', '127.0
 MCP_ALLOWED_ORIGINS = env.list('MCP_ALLOWED_ORIGINS', default=[GAW_PUBLIC_URL])
 ASSISTANT_CONNECTION_MAX_DAYS = 90
 
+# W008 avisa que redirect URIs http são aceitos. Precisamos deles para clientes nativos
+# (Claude Code, Cursor, VS Code usam http://127.0.0.1:<porta>), e o validador
+# assistant.oauth.AssistantOAuth2Validator recusa http fora de loopback.
+# Ao atualizar para a django-oauth-toolkit 4.x, rever: o aviso passará a ser erro.
+SILENCED_SYSTEM_CHECKS = ['oauth2_provider.W008']
+
+# Modelo padrão da toolkit; declarado para migrações que apontam para ele (swappable).
+OAUTH2_PROVIDER_APPLICATION_MODEL = 'oauth2_provider.Application'
+
 OAUTH2_PROVIDER = {
     'SCOPES': {
         'finance:read': 'Consultar seus dados financeiros',
         'finance:write': 'Registrar entradas e saídas',
     },
     'DEFAULT_SCOPES': ['finance:read'],
+    # Redirect http só para loopback, registro de conexões e limite de 90 dias.
+    'OAUTH2_VALIDATOR_CLASS': 'assistant.oauth.AssistantOAuth2Validator',
     'OIDC_ISS_ENDPOINT': GAW_PUBLIC_URL,
     'ACCESS_TOKEN_EXPIRE_SECONDS': 3600,
     'AUTHORIZATION_CODE_EXPIRE_SECONDS': 60,

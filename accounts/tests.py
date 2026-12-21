@@ -256,7 +256,7 @@ class MFAFlowTests(TestCase):
         self._login()
         response = self.client.get('/admin/')
 
-        self.assertRedirects(response, reverse('mfa_setup'))
+        self.assertRedirects(response, reverse('mfa_setup') + '?next=%2Fadmin%2F', fetch_redirect_response=False)
 
     def test_mfa_setup_generates_qr_and_recovery_codes(self):
         self._login()
