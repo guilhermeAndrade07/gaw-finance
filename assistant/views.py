@@ -2,7 +2,13 @@ import json
 from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.views.decorators.http import require_POST
+from django.views.generic import TemplateView
 from oauth2_provider.views import AuthorizationView
 from oauth2_provider.views.dynamic_client_registration import (
     DynamicClientRegistrationManagementView,
@@ -14,7 +20,9 @@ from accounts.rate_limit import get_client_ip, is_rate_limited
 from auditing import actions
 from auditing.services import record_audit_event
 
+from .models import AssistantConnection
 from .oauth import disallowed_redirect_uris
+from .services import revoke_connection
 
 SCOPE_READ = 'finance:read'
 SCOPE_WRITE = 'finance:write'
@@ -188,3 +196,41 @@ class AssistantClientManagementView(DynamicClientRegistrationManagementView):
         if rejected:
             return _redirect_uri_error(request, rejected)
         return super().put(request, *args, **kwargs)
+
+
+INACTIVE_CONNECTIONS_SHOWN = 10
+
+
+class AssistantHomeView(LoginRequiredMixin, TemplateView):
+    """Aba "Assistente de IA": link de conexão e "Minhas conexões"."""
+
+    template_name = 'assistant/home.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        connections = list(
+            AssistantConnection.objects
+            .filter(user=self.request.user)
+            .select_related('application')
+            .order_by('-authorized_at')
+        )
+        active = [c for c in connections if c.is_active]
+        inactive = [c for c in connections if not c.is_active][:INACTIVE_CONNECTIONS_SHOWN]
+        context.update({
+            'mcp_url': settings.MCP_RESOURCE_URL,
+            'active_connections': active,
+            'inactive_connections': inactive,
+            'connection_days': settings.ASSISTANT_CONNECTION_MAX_DAYS,
+        })
+        return context
+
+
+@login_required
+@require_POST
+def assistant_connection_revoke(request, pk):
+    connection = get_object_or_404(AssistantConnection.objects.select_related('application'), pk=pk, user=request.user)
+    if revoke_connection(user=request.user, connection=connection, request=request):
+        messages.success(request, f'{connection.application.name} foi desconectado. O acesso foi encerrado na hora.')
+    else:
+        messages.info(request, f'{connection.application.name} já estava desconectado.')
+    return redirect('assistant_home')

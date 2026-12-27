@@ -6,6 +6,9 @@ from django.utils import timezone
 from oauth2_provider.settings import oauth2_settings
 
 
+LAST_USED_RESOLUTION = timedelta(minutes=5)
+
+
 def connection_deadline(start=None):
     start = start or timezone.now()
     return start + timedelta(days=settings.ASSISTANT_CONNECTION_MAX_DAYS)
@@ -35,6 +38,8 @@ class AssistantConnection(models.Model):
     authorized_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
+    # Atualizado pelo servidor MCP no máximo a cada LAST_USED_RESOLUTION.
+    last_used_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-authorized_at']
@@ -52,3 +57,13 @@ class AssistantConnection(models.Model):
     @property
     def is_active(self):
         return self.revoked_at is None and not self.is_expired
+
+    @property
+    def status(self):
+        if self.revoked_at is not None:
+            return 'revoked'
+        return 'expired' if self.is_expired else 'active'
+
+    @property
+    def can_write(self):
+        return 'finance:write' in self.scope.split()

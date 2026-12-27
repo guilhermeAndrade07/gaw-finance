@@ -27,11 +27,11 @@ from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
 from mcp_types import ToolAnnotations  # noqa: E402
-from oauth2_provider.models import get_access_token_model, get_refresh_token_model  # noqa: E402
+from oauth2_provider.models import get_access_token_model  # noqa: E402
 from pydantic import Field  # noqa: E402
 
 from assistant import entries, queries  # noqa: E402
-from assistant.oauth import connection_for_family  # noqa: E402
+from assistant.services import connection_for_access_token, touch_last_used  # noqa: E402
 
 SCOPE_READ = 'finance:read'
 SCOPE_WRITE = 'finance:write'
@@ -58,6 +58,11 @@ class DjangoOAuthTokenVerifier:
         # RFC 8707: o token precisa ter sido emitido para ESTE servidor MCP.
         if not access_token.resource or not access_token.allows_audience(settings.MCP_RESOURCE_URL):
             return None
+        connection = connection_for_access_token(access_token)
+        if connection is not None:
+            if not connection.is_active:
+                return None
+            touch_last_used(connection)
         return AccessToken(
             token=token,
             client_id=access_token.application.client_id,
@@ -93,10 +98,7 @@ def _current_origin() -> entries.Origin:
         .select_related('application', 'source_refresh_token')
         .get(token_checksum=checksum)
     )
-    refresh_token = get_refresh_token_model().objects.filter(access_token=access_token).first()
-    if refresh_token is None:
-        refresh_token = access_token.source_refresh_token
-    connection = connection_for_family(refresh_token.token_family) if refresh_token else None
+    connection = connection_for_access_token(access_token)
     return entries.Origin(
         client_name=access_token.application.name or 'IA',
         client_id=access_token.application.client_id,

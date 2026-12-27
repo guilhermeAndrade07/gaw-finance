@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}GAW Finance - Assistente de IA{% endblock %}
+
+{% block content %}
+
+<div class="card page-title-box rounded-0">
+  <div class="d-flex align-items-sm-center flex-sm-row flex-column gap-2">
+    <div class="flex-grow-1">
+      <h4 class="font-18 fw-semibold mb-0">Assistente de IA</h4>
+    </div>
+    <div class="text-end">
+      <ol class="breadcrumb m-0 py-0">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">GAW Finance</a></li>
+        <li class="breadcrumb-item active">Assistente de IA</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+{% for message in messages %}
+<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} mt-3 mb-0" role="alert">
+  {{ message }}
+</div>
+{% endfor %}
+
+<div class="row mt-3">
+  <div class="col-xl-7">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title mb-1">Conectar uma IA</h5>
+        <p class="text-muted mb-3">
+          Converse com o Claude, o ChatGPT ou outra IA compatível sobre as suas finanças:
+          consulte saldos, gastos, metas, cartões e investimentos e lance entradas e saídas.
+        </p>
+
+        <label for="mcp-url" class="form-label fw-semibold">Link de conexão</label>
+        <div class="input-group mb-3">
+          <input type="text" id="mcp-url" class="form-control font-monospace" value="{{ mcp_url }}" readonly>
+          <button type="button" class="btn btn-primary" data-copy-target="mcp-url" data-copied-text="Copiado!">
+            <i data-lucide="copy" class="font-16 me-1"></i><span>Copiar</span>
+          </button>
+        </div>
+
+        <ol class="mb-3 ps-3">
+          <li>Na IA, procure a opção de <strong>adicionar um conector</strong> (ou servidor MCP) personalizado.</li>
+          <li>Cole o link acima e clique em <strong>Conectar</strong>.</li>
+          <li>O GAW Finance abre: entre com seu usuário, confirme o código do MFA e clique em <strong>Autorizar</strong>.</li>
+          <li>Pronto: volte para a IA e faça seu pedido.</li>
+        </ol>
+
+        <ul class="nav nav-tabs nav-bordered mb-2" role="tablist">
+          <li class="nav-item" role="presentation">
+            <a href="#ia-claude" data-bs-toggle="tab" class="nav-link active" role="tab" aria-selected="true">Claude</a>
+          </li>
+          <li class="nav-item" role="presentation">
+            <a href="#ia-chatgpt" data-bs-toggle="tab" class="nav-link" role="tab" aria-selected="false">ChatGPT</a>
+          </li>
+          <li class="nav-item" role="presentation">
+            <a href="#ia-outras" data-bs-toggle="tab" class="nav-link" role="tab" aria-selected="false">Outras IAs</a>
+          </li>
+        </ul>
+        <div class="tab-content">
+          <div class="tab-pane show active" id="ia-claude" role="tabpanel">
+            <p class="mb-1">Em <strong>Configurações › Conectores</strong>, use <strong>Adicionar conector personalizado</strong> e cole o link.</p>
+            <p class="text-muted small mb-0">No plano gratuito do Claude é possível ter 1 conector personalizado.</p>
+          </div>
+          <div class="tab-pane" id="ia-chatgpt" role="tabpanel">
+            <p class="mb-1">Nas configurações de <strong>Aplicativos e conectores</strong>, crie um conector personalizado com o link.</p>
+            <p class="text-muted small mb-0">Conectores próprios usam o modo desenvolvedor do ChatGPT; a disponibilidade de lançamentos varia conforme o plano.</p>
+          </div>
+          <div class="tab-pane" id="ia-outras" role="tabpanel">
+            <p class="mb-1">Cursor, VS Code, Claude Code e outras ferramentas compatíveis com MCP: adicione um servidor MCP remoto (HTTP) com o link acima. Por exemplo, no Claude Code:</p>
+            <code class="d-block small">claude mcp add --transport http gaw-finance {{ mcp_url }}</code>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title mb-2">O que a IA pode fazer</h5>
+        <ul class="list-unstyled mb-3">
+          <li class="mb-1"><i data-lucide="search" class="font-14 me-1 text-primary"></i> Consultar saldos, entradas, saídas, gastos por categoria, metas, cartões, assinaturas e investimentos.</li>
+          <li class="mb-1"><i data-lucide="plus-circle" class="font-14 me-1 text-success"></i> Lançar entradas e saídas, sempre no banco que você indicar.</li>
+          <li class="mb-1"><i data-lucide="shield-check" class="font-14 me-1 text-muted"></i> Não edita nem exclui nada.</li>
+        </ul>
+        <h6 class="fw-semibold mb-1">Exemplos de pedidos</h6>
+        <ul class="text-muted mb-3 ps-3">
+          <li>"Quanto gastei com alimentação este mês?"</li>
+          <li>"Como estão minhas metas?"</li>
+          <li>"Lança uma saída de R$ 45 no Nubank, categoria Mercado."</li>
+        </ul>
+        <p class="text-muted small mb-0">
+          Na autorização você pode liberar só consultas. Cada conexão vale {{ connection_days }} dias;
+          depois disso é só conectar de novo.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body pt-3">
+    <h5 class="card-title mb-2">Minhas conexões</h5>
+    <div class="table-responsive">
+      <table class="table table-hover m-0">
+        <thead>
+          <tr>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">IA</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Permissão</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Conectada em</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Último uso</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Válida até</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Situação</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Ações</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for connection in active_connections %}
+          {% include "assistant/_connection_row.html" %}
+          {% empty %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-3">
+              Nenhuma IA conectada. Copie o link acima e adicione-o na sua IA.
+            </td>
+          </tr>
+          {% endfor %}
+          {% for connection in inactive_connections %}
+          {% include "assistant/_connection_row.html" %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% for connection in active_connections %}
+<div class="modal fade" id="revoke-{{ connection.pk }}" tabindex="-1" aria-labelledby="revoke-{{ connection.pk }}-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" action="{% url 'assistant_connection_revoke' connection.pk %}" class="modal-content">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title" id="revoke-{{ connection.pk }}-title">Desconectar {{ connection.application.name }}?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        A IA perde o acesso à sua conta na hora. Para usá-la de novo, será preciso conectar e autorizar outra vez.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-danger">Desconectar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endfor %}
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'app/js/custom/copy_to_clipboard.js' %}?v=20261227a"></script>
+{% endblock %}

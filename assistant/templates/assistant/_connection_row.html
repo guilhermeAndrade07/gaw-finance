@@ -1,0 +1,29 @@
+<tr{% if connection.status != 'active' %} class="text-muted"{% endif %}>
+  <td><h5 class="m-0 fw-medium font-14">{{ connection.application.name|default:"IA" }}</h5></td>
+  <td>{% if connection.can_write %}Consultar e lançar{% else %}Só consultar{% endif %}</td>
+  <td>{{ connection.authorized_at|date:"d/m/Y H:i" }}</td>
+  <td>
+    {% if connection.last_used_at %}
+    <span title="{{ connection.last_used_at|date:'d/m/Y H:i' }}">há {{ connection.last_used_at|timesince }}</span>
+    {% else %}
+    Ainda não usada
+    {% endif %}
+  </td>
+  <td>{{ connection.expires_at|date:"d/m/Y" }}</td>
+  <td>
+    {% if connection.status == 'active' %}
+    <span class="badge bg-success-subtle text-success">Ativa</span>
+    {% elif connection.status == 'expired' %}
+    <span class="badge bg-warning-subtle text-warning">Expirada</span>
+    {% else %}
+    <span class="badge bg-secondary-subtle text-secondary" title="{{ connection.revoked_at|date:'d/m/Y H:i' }}">Desconectada</span>
+    {% endif %}
+  </td>
+  <td>
+    {% if connection.status == 'active' %}
+    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#revoke-{{ connection.pk }}">
+      Desconectar
+    </button>
+    {% endif %}
+  </td>
+</tr>

@@ -53,7 +53,8 @@ Traefik
   banco o token emitido pelo Django (checksum SHA-256, validade, usuário ativo e
   **resource = URL do MCP**, RFC 8707) e chama os services do Django.
 - **Banco**: só tabelas **novas** (as da django-oauth-toolkit e `assistant_assistantconnection`). Nenhuma tabela existente
-  é alterada.
+  é alterada. Migrações do app `assistant`: `0001` (cria a tabela de conexões) e `0002` (adiciona a coluna
+  opcional `last_used_at`).
 
 ### Variáveis de ambiente
 
@@ -101,7 +102,7 @@ saldo insuficiente) e geram evento de auditoria identificando a IA.
 | 1 | Servidor de autorização: tela de consentimento, MFA, 90 dias, auditoria | ✅ concluída |
 | 2 | MCP: ferramentas de consulta + testes de isolamento entre usuários | ✅ concluída |
 | 3 | MCP: lançar entrada/saída + checagem de `finance:write` | ✅ concluída |
-| 4 | Aba Assistente de IA + "Minhas conexões" | pendente |
+| 4 | Aba Assistente de IA + "Minhas conexões" | ✅ concluída |
 | 5 | Infra: serviço `mcp` no compose/stack, rotas Traefik, healthcheck | pendente |
 | 6 | Teste real na VPS com Claude e ChatGPT | pendente |
 | 7 | Documentação final | pendente |
@@ -224,6 +225,36 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
   feito pela tela, lançamento de outro usuário).
 - Ponta a ponta por HTTP sobre uma **cópia** do banco: 13/13 verificações, e os eventos de
   auditoria conferidos.
+
+## Resultado da etapa 4
+
+### O que foi feito
+
+- **Menu lateral**: item *Assistente de IA* (ícone `bot`), visível para todos os usuários, em `/assistant/`.
+- **Conectar uma IA** (`assistant/templates/assistant/home.html`): link do MCP (`MCP_RESOURCE_URL`) com
+  botão *Copiar* (`app/static/app/js/custom/copy_to_clipboard.js`, arquivo externo por causa do CSP),
+  passo a passo, abas com instruções para Claude, ChatGPT e outras IAs, o que a IA pode fazer e
+  exemplos de pedidos.
+- **Minhas conexões**: IA, permissão (*Só consultar* / *Consultar e lançar*), data da conexão,
+  **último uso**, validade e situação (*Ativa*, *Expirada*, *Desconectada*). Ativas primeiro; das
+  inativas, só as 10 mais recentes.
+- **Desconectar** (botão com confirmação em modal, `POST` com CSRF): `assistant.services.revoke_connection`
+  marca `revoked_at`, revoga todos os refresh tokens da família e apaga os access tokens dela (inclusive
+  os renovados): a IA perde o acesso na hora. Registra `assistant.connection.revoked`. Conexão de outro
+  usuário responde 404.
+- **Último uso**: coluna nova `last_used_at` em `assistant_assistantconnection` (migração `0002`, só
+  adiciona). O servidor MCP atualiza ao validar o token, gravando no máximo a cada 5 minutos.
+- **Defesa extra no MCP**: o verificador de token também recusa tokens de conexão desconectada ou expirada.
+
+### Testes
+
+- 16 testes em `assistant/test_assistant_page.py`: login obrigatório, item no menu, só as conexões do
+  próprio usuário, permissão, situação, último uso, limite de inativas; desconectar (tokens revogados,
+  MCP recusa na hora, refresh recusado, outras conexões intactas, repetição inofensiva, só `POST`,
+  CSRF, conexão de outro usuário, anônimo); verificador (conexão desconectada/expirada, resolução de
+  5 minutos do último uso, token renovado).
+- Navegador (Chromium) sobre uma **cópia** do banco: tela no desktop e no celular, botão *Copiar*
+  (conteúdo conferido na área de transferência), abas, modal e desconexão pelo clique, sem erros no console.
 
 ## Limitações conhecidas
 
