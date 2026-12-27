@@ -72,19 +72,20 @@ claude mcp add --transport http gaw-finance http://localhost:8001/mcp
 
 ## Ferramentas (v1)
 
-| Ferramenta | Permissão |
-|---|---|
-| Resumo do mês (saldo, entradas, saídas) | `finance:read` |
-| Saldo por banco | `finance:read` |
-| Listar entradas / saídas com filtros | `finance:read` |
-| Gastos por categoria | `finance:read` |
-| Progresso das metas | `finance:read` |
-| Faturas e limite dos cartões | `finance:read` |
-| Assinaturas | `finance:read` |
-| Investimentos | `finance:read` |
-| Listar bancos e categorias | `finance:read` |
-| Lançar entrada | `finance:write` |
-| Lançar saída | `finance:write` |
+| Ferramenta | O que faz | Permissão |
+|---|---|---|
+| `resumo_financeiro` | Saldo total nos bancos, entradas/saídas/saldo do mês, total investido, assinaturas | `finance:read` |
+| `saldo_por_banco` | Saldo atual de cada conta e o total | `finance:read` |
+| `listar_entradas` | Entradas com filtros (mês/ano ou datas, banco, busca, limite) | `finance:read` |
+| `listar_saidas` | Saídas com filtros (os mesmos + categoria ou sem categoria) | `finance:read` |
+| `gastos_por_categoria` | Saídas do mês por categoria, com percentual | `finance:read` |
+| `progresso_metas` | Metas do mês: meta, gasto, restante, percentual, status | `finance:read` |
+| `cartoes_de_credito` | Limite, utilizado, disponível e faturas não pagas | `finance:read` |
+| `assinaturas` | Assinaturas e total mensal das ativas | `finance:read` |
+| `investimentos` | Ativos, valor atual e totais por tipo | `finance:read` |
+| `listar_bancos_e_categorias` | Ids de bancos e categorias para os filtros | `finance:read` |
+| Lançar entrada | (etapa 3) | `finance:write` |
+| Lançar saída | (etapa 3) | `finance:write` |
 
 Escritas usam `register_inflow` / `register_outflow` (validação de dono, saldo atômico)
 e geram evento de auditoria identificando a IA.
@@ -95,7 +96,7 @@ e geram evento de auditoria identificando a IA.
 |---|---|---|
 | 0 | Teste de viabilidade (OAuth + MCP mínimo, fluxo completo em localhost) | ✅ concluída |
 | 1 | Servidor de autorização: tela de consentimento, MFA, 90 dias, auditoria | ✅ concluída |
-| 2 | MCP: ferramentas de consulta + testes de isolamento entre usuários | pendente |
+| 2 | MCP: ferramentas de consulta + testes de isolamento entre usuários | ✅ concluída |
 | 3 | MCP: lançar entrada/saída + checagem de `finance:write` | pendente |
 | 4 | Aba Assistente de IA + "Minhas conexões" | pendente |
 | 5 | Infra: serviço `mcp` no compose/stack, rotas Traefik, healthcheck | pendente |
@@ -154,6 +155,37 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
   chamada da ferramenta, refresh e reuso recusado).
 - Teste manual no Chromium: login → MFA → consentimento → *Autorizar* chega ao callback
   em `127.0.0.1` com `code`, `state` e `iss`.
+
+## Resultado da etapa 2
+
+### O que foi feito
+
+- **`assistant/queries.py`**: as consultas, em funções síncronas que recebem o usuário do
+  token e filtram só os dados dele. Ids vindos da IA (banco, categoria) são procurados
+  dentro do usuário: id de outro usuário responde como "não encontrado". Nada escreve no banco.
+- **`assistant/mcp_server.py`**: 10 ferramentas finas que chamam as consultas, todas marcadas
+  como somente leitura (`readOnlyHint`). Parâmetros com descrição em português.
+- **Formato**: JSON com valores em reais como número de 2 casas e datas ISO no fuso de
+  São Paulo. Listas trazem `quantidade` e `total` de tudo que foi filtrado, mesmo quando
+  cortadas pelo `limite` (padrão 50, máximo 200).
+- **Erros**: entrada inválida (mês 13, data mal formatada, id inexistente) volta para a IA
+  com a mensagem em português; qualquer outro erro chega só como erro genérico, sem detalhes.
+- Saldo total = soma do saldo calculado de cada banco (mesmo valor do painel).
+  Compras no cartão ficam em `cartoes_de_credito`, não em `listar_saidas`.
+
+### Testes
+
+- 27 testes em `assistant/test_mcp_tools.py`, chamando as ferramentas pelo próprio servidor MCP
+  com dois usuários de dados idênticos:
+  - nenhuma ferramenta devolve dado do outro usuário, e os números dos dois são iguais
+    (prova de que nada é somado entre contas);
+  - id de banco/categoria de outro usuário → "não encontrado";
+  - valores de cada ferramenta, filtros, limite, datas no fuso local, erros de entrada;
+  - verificação do token: usuário vem do token; token de outro recurso, expirado ou de
+    usuário inativo é recusado.
+- Ponta a ponta por HTTP (uvicorn + cliente MCP oficial) sobre uma **cópia** do banco:
+  18/18 verificações (401 sem token, 10 ferramentas, execução de todas, erro com mensagem,
+  isolamento entre dois usuários reais). Os números conferem com os do painel.
 
 ## Limitações conhecidas
 
