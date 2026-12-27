@@ -58,7 +58,8 @@ def call_tool(user, name, **arguments):
 
 
 def tool_names():
-    return [tool.name for tool in async_to_sync(mcp.list_tools)()]
+    """Ferramentas de consulta (as de lançamento são testadas em test_mcp_entries)."""
+    return [tool.name for tool in async_to_sync(mcp.list_tools)() if tool.annotations.read_only_hint]
 
 
 def create_finances(user, prefix, month, year):
@@ -151,7 +152,7 @@ class IsolationTests(MCPToolsTestCase):
         }.get(name, {})
 
     def test_expected_tools_are_exposed_and_read_only(self):
-        tools = async_to_sync(mcp.list_tools)()
+        tools = [tool for tool in async_to_sync(mcp.list_tools)() if not tool.name.startswith('lancar_')]
         self.assertEqual(
             sorted(tool.name for tool in tools),
             sorted([

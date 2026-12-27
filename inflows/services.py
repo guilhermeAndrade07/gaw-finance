@@ -37,7 +37,7 @@ def _sync_bank(bank):
     bank.save(update_fields=['balance', 'update_at'])
 
 
-def register_inflow(*, user, bank, value, title=None):
+def register_inflow(*, user, bank, value, title=None, audit_description=None, audit_metadata=None):
     try:
         value = _normalize_value(value)
     except ValidationError:
@@ -59,8 +59,8 @@ def register_inflow(*, user, bank, value, title=None):
             user=user,
             resource_type='Inflow',
             resource_id=instance.pk,
-            description='Entrada registrada.',
-            metadata={'value': str(value), 'bank_id': locked_bank.pk},
+            description=audit_description or 'Entrada registrada.',
+            metadata={**(audit_metadata or {}), 'value': str(value), 'bank_id': locked_bank.pk},
         )
         return instance
 

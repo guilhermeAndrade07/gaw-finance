@@ -27,10 +27,11 @@ from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
 from mcp_types import ToolAnnotations  # noqa: E402
-from oauth2_provider.models import get_access_token_model  # noqa: E402
+from oauth2_provider.models import get_access_token_model, get_refresh_token_model  # noqa: E402
 from pydantic import Field  # noqa: E402
 
-from assistant import queries  # noqa: E402
+from assistant import entries, queries  # noqa: E402
+from assistant.oauth import connection_for_family  # noqa: E402
 
 SCOPE_READ = 'finance:read'
 SCOPE_WRITE = 'finance:write'
@@ -74,6 +75,35 @@ def _current_user():
     return get_user_model().objects.get(pk=int(token.subject), is_active=True)
 
 
+def _require_write_scope():
+    token = get_access_token()
+    if token is None or SCOPE_WRITE not in token.scopes:
+        raise ToolError(
+            'Esta conexão tem permissão só para consultar. Para lançar entradas e saídas, '
+            'o usuário precisa desconectar e conectar a IA de novo, autorizando lançamentos.'
+        )
+
+
+def _current_origin() -> entries.Origin:
+    """Identifica a IA e a conexão do token atual, para a auditoria."""
+    token = get_access_token()
+    checksum = hashlib.sha256(token.token.encode('utf-8')).hexdigest()
+    access_token = (
+        get_access_token_model().objects
+        .select_related('application', 'source_refresh_token')
+        .get(token_checksum=checksum)
+    )
+    refresh_token = get_refresh_token_model().objects.filter(access_token=access_token).first()
+    if refresh_token is None:
+        refresh_token = access_token.source_refresh_token
+    connection = connection_for_family(refresh_token.token_family) if refresh_token else None
+    return entries.Origin(
+        client_name=access_token.application.name or 'IA',
+        client_id=access_token.application.client_id,
+        connection_id=connection.pk if connection else None,
+    )
+
+
 mcp = MCPServer(
     name='gaw-finance',
     title='GAW Finance',
@@ -93,9 +123,30 @@ mcp = MCPServer(
 
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 
 Mes = Annotated[int | None, Field(description='Mês de 1 a 12. Padrão: mês atual.')]
 Ano = Annotated[int | None, Field(description='Ano com 4 dígitos. Padrão: ano atual.')]
+BANCO_LANCAMENTO = (
+    'Banco do lançamento (id de listar_bancos_e_categorias). Obrigatório: '
+    'pergunte ao usuário se ele não disse.'
+)
+CONFIRMAR_DUPLICADO = (
+    'Use true só depois que o usuário confirmar que quer repetir um lançamento '
+    'igual a outro feito há poucos minutos.'
+)
+
+
+async def _run_entry(create, **kwargs):
+    """Executa um lançamento de ``assistant.entries`` para o usuário do token."""
+    _require_write_scope()
+
+    def _run():
+        try:
+            return create(_current_user(), _current_origin(), **kwargs)
+        except queries.QueryError as exc:
+            raise ToolError(str(exc)) from exc
+    return await sync_to_async(_run, thread_sensitive=True)()
 
 
 async def _run_query(query, **kwargs):
@@ -209,6 +260,45 @@ async def listar_bancos_e_categorias() -> dict:
     """Bancos e categorias do usuário com seus ids, para usar nos filtros das outras
     ferramentas."""
     return await _run_query(queries.banks_and_categories)
+
+
+@mcp.tool(annotations=WRITE)
+async def lancar_entrada(
+    banco_id: Annotated[int, Field(description=BANCO_LANCAMENTO)],
+    valor: Annotated[float, Field(description='Valor em reais, maior que zero, até 2 casas decimais. Ex.: 150.90')],
+    descricao: Annotated[str | None, Field(description='Descrição curta (até 100 caracteres). Ex.: Salário')] = None,
+    confirmar_duplicado: Annotated[bool, Field(description=CONFIRMAR_DUPLICADO)] = False,
+) -> dict:
+    """Lança uma entrada (receita) na conta do usuário, com a data de hoje.
+    O banco é obrigatório: se o usuário não disse em qual banco, pergunte antes; nunca
+    escolha o banco por conta própria. Depois de lançar, informe ao usuário o banco usado.
+    Se a resposta vier com confirmacao_necessaria, nada foi lançado: mostre a mensagem ao
+    usuário e só repita com confirmar_duplicado=true se ele confirmar."""
+    return await _run_entry(
+        entries.create_inflow, banco_id=banco_id, valor=valor, descricao=descricao,
+        confirmar_duplicado=confirmar_duplicado,
+    )
+
+
+@mcp.tool(annotations=WRITE)
+async def lancar_saida(
+    banco_id: Annotated[int, Field(description=BANCO_LANCAMENTO)],
+    valor: Annotated[float, Field(description='Valor em reais, maior que zero, até 2 casas decimais. Ex.: 89.90')],
+    descricao: Annotated[str | None, Field(description='Descrição curta (até 100 caracteres). Ex.: Mercado')] = None,
+    categoria_id: Annotated[int | None, Field(description='Categoria (id de listar_bancos_e_categorias). Opcional.')] = None,
+    confirmar_duplicado: Annotated[bool, Field(description=CONFIRMAR_DUPLICADO)] = False,
+) -> dict:
+    """Lança uma saída (despesa paga com saldo do banco) na conta do usuário, com a data
+    de hoje. Não serve para compras no cartão de crédito.
+    O banco é obrigatório: se o usuário não disse em qual banco, pergunte antes; nunca
+    escolha o banco por conta própria. Depois de lançar, informe ao usuário o banco usado.
+    É recusada se o banco não tiver saldo suficiente.
+    Se a resposta vier com confirmacao_necessaria, nada foi lançado: mostre a mensagem ao
+    usuário e só repita com confirmar_duplicado=true se ele confirmar."""
+    return await _run_entry(
+        entries.create_outflow, banco_id=banco_id, valor=valor, descricao=descricao,
+        categoria_id=categoria_id, confirmar_duplicado=confirmar_duplicado,
+    )
 
 
 app = mcp.streamable_http_app(

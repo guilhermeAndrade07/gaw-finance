@@ -17,6 +17,9 @@ as finanças e **registrar entradas e saídas** conversando.
 | Validade da conexão | **90 dias** a partir da autorização (limite absoluto). Access token de 1 h, refresh token rotacionado. |
 | MFA | Obrigatório para **qualquer usuário** ao autorizar uma IA. |
 | Quem vê a aba | Todos os usuários. |
+| Banco do lançamento | Sempre informado pelo usuário: a IA pergunta se ele não disser, nunca assume o banco principal, e a resposta diz qual banco foi usado. |
+| Lançamento repetido | Igual a outro de até 10 minutos atrás (mesmo banco, valor, descrição e, na saída, categoria): **não lança**, avisa e pergunta se quer lançar de novo. |
+| Data do lançamento | Sempre a data/hora do momento (como nas telas). Sem lançamento retroativo. |
 
 ## Fluxo para o usuário
 
@@ -84,11 +87,11 @@ claude mcp add --transport http gaw-finance http://localhost:8001/mcp
 | `assinaturas` | Assinaturas e total mensal das ativas | `finance:read` |
 | `investimentos` | Ativos, valor atual e totais por tipo | `finance:read` |
 | `listar_bancos_e_categorias` | Ids de bancos e categorias para os filtros | `finance:read` |
-| Lançar entrada | (etapa 3) | `finance:write` |
-| Lançar saída | (etapa 3) | `finance:write` |
+| `lancar_entrada` | Lança uma entrada num banco informado, com a data de hoje | `finance:write` |
+| `lancar_saida` | Lança uma saída num banco informado (categoria opcional), com a data de hoje | `finance:write` |
 
-Escritas usam `register_inflow` / `register_outflow` (validação de dono, saldo atômico)
-e geram evento de auditoria identificando a IA.
+Escritas usam `register_inflow` / `register_outflow` (validação de dono, saldo atômico,
+saldo insuficiente) e geram evento de auditoria identificando a IA.
 
 ## Etapas
 
@@ -97,7 +100,7 @@ e geram evento de auditoria identificando a IA.
 | 0 | Teste de viabilidade (OAuth + MCP mínimo, fluxo completo em localhost) | ✅ concluída |
 | 1 | Servidor de autorização: tela de consentimento, MFA, 90 dias, auditoria | ✅ concluída |
 | 2 | MCP: ferramentas de consulta + testes de isolamento entre usuários | ✅ concluída |
-| 3 | MCP: lançar entrada/saída + checagem de `finance:write` | pendente |
+| 3 | MCP: lançar entrada/saída + checagem de `finance:write` | ✅ concluída |
 | 4 | Aba Assistente de IA + "Minhas conexões" | pendente |
 | 5 | Infra: serviço `mcp` no compose/stack, rotas Traefik, healthcheck | pendente |
 | 6 | Teste real na VPS com Claude e ChatGPT | pendente |
@@ -186,6 +189,41 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
 - Ponta a ponta por HTTP (uvicorn + cliente MCP oficial) sobre uma **cópia** do banco:
   18/18 verificações (401 sem token, 10 ferramentas, execução de todas, erro com mensagem,
   isolamento entre dois usuários reais). Os números conferem com os do painel.
+
+## Resultado da etapa 3
+
+### O que foi feito
+
+- **`assistant/entries.py`**: `create_inflow` / `create_outflow`. Validam o valor (maior que
+  zero, até 2 casas) e a descrição (até 100 caracteres), procuram banco e categoria dentro do
+  usuário e chamam `register_inflow` / `register_outflow`. Erros das regras do sistema
+  (ex.: *Saldo insuficiente*) voltam para a IA com a mensagem original.
+- **Permissão**: as ferramentas de lançamento conferem `finance:write` no token a cada
+  chamada; conexão só leitura recebe uma mensagem explicando como reautorizar.
+- **Banco obrigatório**: `banco_id` é parâmetro obrigatório, e a descrição da ferramenta
+  manda a IA perguntar ao usuário em vez de escolher. A resposta traz o banco e o saldo
+  atualizado dele.
+- **Lançamento repetido**: se existir um igual dos últimos 10 minutos (inclusive feito pelas
+  telas; descrição sem diferenciar maiúsculas), a ferramenta devolve
+  `confirmacao_necessaria` com o lançamento existente e a mensagem *"Já foi lançada uma
+  entrada igual a esta há N minutos…"*. Só lança com `confirmar_duplicado=true`, depois
+  que o usuário confirmar.
+- **Auditoria**: `register_inflow` / `register_outflow` ganharam os parâmetros opcionais
+  `audit_description` e `audit_metadata` (as telas continuam iguais). Pelo assistente, o
+  evento fica *"Entrada registrada pelo assistente de IA (Claude)."* com `source`, nome e
+  `client_id` da IA e o id da conexão (também para tokens renovados).
+- Anotações MCP: lançamentos marcados como não somente leitura e não destrutivos; as IAs
+  costumam pedir confirmação ao usuário antes de executar.
+
+### Testes
+
+- 23 testes em `assistant/test_mcp_entries.py`: escopo só leitura recusado, banco obrigatório,
+  saldo atualizado, auditoria (inclusive com token renovado e sem mudar a auditoria das
+  telas), valores inválidos, saldo insuficiente, banco/categoria de outro usuário,
+  duplicidade (confirmação, variações que não são duplicadas, janela de 10 minutos, lançamento
+  feito pela tela, lançamento de outro usuário).
+- Ponta a ponta por HTTP sobre uma **cópia** do banco: 13/13 verificações, e os eventos de
+  auditoria conferidos.
 
 ## Limitações conhecidas
 
