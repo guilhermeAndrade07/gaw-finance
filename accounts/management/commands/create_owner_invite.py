@@ -13,7 +13,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--email', required=True)
         parser.add_argument('--days', type=int, default=7)
-        parser.add_argument('--base-url', dest='base_url', default='https://gawfinance.gawsystems.com.br')
+        parser.add_argument('--base-url', dest='base_url', default='https://finance.gawsystems.com.br')
 
     def handle(self, *args, **options):
         email = options['email'].strip().lower()

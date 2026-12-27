@@ -9,6 +9,8 @@ services:
       - CELERY_BROKER_URL=amqp://gaw_app:gaw_dev@rabbitmq:5672//
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
       - ALLOWED_HOSTS=localhost,127.0.0.1,app,192.168.15.75
+      - GAW_PUBLIC_URL=http://localhost:8000
+      - MCP_RESOURCE_URL=http://localhost:8001/mcp
     ports:
       - "8000:8000"
     volumes:
@@ -20,6 +22,32 @@ services:
       redis:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+
+  mcp:
+    build: .
+    entrypoint: ["./entrypoint-mcp.sh"]
+    env_file: .env
+    environment:
+      - DJANGO_ENV=dev
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/gaw_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=amqp://gaw_app:gaw_dev@rabbitmq:5672//
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+      - ALLOWED_HOSTS=localhost,127.0.0.1,app,192.168.15.75
+      - GAW_PUBLIC_URL=http://localhost:8000
+      - MCP_RESOURCE_URL=http://localhost:8001/mcp
+      - MCP_ALLOWED_HOSTS=localhost:*,127.0.0.1:*
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      db:
         condition: service_healthy
 
   db:

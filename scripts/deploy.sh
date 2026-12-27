@@ -94,14 +94,25 @@ wait_for_service() {
 
 rollback_app() {
     local previous_image="${1:-}"
+    local service
 
     echo "ERROR: Deployment validation failed. Rolling back application."
 
-    if [ -n "$previous_image" ]; then
-        docker service update --detach --image "$previous_image" "${STACK_NAME}_app"
-    else
-        docker service rollback --detach "${STACK_NAME}_app"
-    fi
+    # app e mcp usam a mesma imagem; o mcp pode não existir ainda (primeiro deploy).
+    for service in "${STACK_NAME}_app" "${STACK_NAME}_mcp"; do
+        if ! docker service inspect "$service" >/dev/null 2>&1; then
+            continue
+        fi
+        if [ -n "$previous_image" ]; then
+            docker service update --detach --image "$previous_image" "$service" || true
+        else
+            docker service rollback --detach "$service" || true
+        fi
+    done
+}
+
+http_status() {
+    curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$@" || true
 }
 
 echo "=== Loading .env.prod ==="
@@ -176,6 +187,21 @@ for var in DOMAIN ACME_EMAIL POSTGRES_DB POSTGRES_USER GHCR_USER GHCR_TOKEN; do
     fi
 done
 
+# O assistente de IA (OAuth + MCP) usa https://${DOMAIN} como URL pública.
+if ! echo ",${ALLOWED_HOSTS}," | grep -q ",${DOMAIN},"; then
+    echo "ERROR: ALLOWED_HOSTS must include DOMAIN (${DOMAIN})."
+    exit 1
+fi
+
+if ! echo ",${CSRF_TRUSTED_ORIGINS}," | grep -q ",https://${DOMAIN},"; then
+    echo "ERROR: CSRF_TRUSTED_ORIGINS must include https://${DOMAIN}."
+    exit 1
+fi
+
+GAW_PUBLIC_URL="https://${DOMAIN}"
+MCP_RESOURCE_URL="${GAW_PUBLIC_URL}/mcp"
+export GAW_PUBLIC_URL MCP_RESOURCE_URL
+
 APP_IMAGE="${GHCR_IMAGE}:${IMAGE_TAG}"
 export APP_IMAGE
 
@@ -222,6 +248,10 @@ docker service create \
     --env RABBITMQ_HOST=rabbitmq \
     --env CELERY_RESULT_BACKEND=redis://redis:6379/1 \
     --env REDIS_URL=redis://redis:6379/0 \
+    --env GAW_PUBLIC_URL="${GAW_PUBLIC_URL}" \
+    --env MCP_RESOURCE_URL="${MCP_RESOURCE_URL}" \
+    --env MCP_ALLOWED_HOSTS="${DOMAIN}" \
+    --env MCP_ALLOWED_ORIGINS="${GAW_PUBLIC_URL}" \
     --mount type=volume,source=gaw_finance_static_data,target=/gaw-finance/staticfiles \
     --with-registry-auth \
     --entrypoint ./entrypoint-release.sh \
@@ -246,6 +276,11 @@ if ! wait_for_service "${STACK_NAME}_app" 2 300; then
     exit 1
 fi
 
+if ! wait_for_service "${STACK_NAME}_mcp" 2 300; then
+    rollback_app "$PREVIOUS_IMAGE"
+    exit 1
+fi
+
 if ! wait_for_service "${STACK_NAME}_celery_worker" 1 180; then
     rollback_app "$PREVIOUS_IMAGE"
     exit 1
@@ -266,6 +301,25 @@ fi
 if ! curl -fsS --max-time 15 "https://${DOMAIN}/login/" >/dev/null; then
     rollback_app "$PREVIOUS_IMAGE"
     echo "ERROR: Login smoke test failed."
+    exit 1
+fi
+
+# Assistente de IA: MCP no ar e protegido, descoberta OAuth apontando para o domínio certo.
+if [ "$(http_status -X POST -H 'Content-Type: application/json' -d '{}' "${MCP_RESOURCE_URL}")" != "401" ]; then
+    rollback_app "$PREVIOUS_IMAGE"
+    echo "ERROR: MCP smoke test failed (expected 401 without token at ${MCP_RESOURCE_URL})."
+    exit 1
+fi
+
+if ! curl -fsS --max-time 15 "https://${DOMAIN}/.well-known/oauth-protected-resource/mcp" | grep -q "\"${MCP_RESOURCE_URL}\""; then
+    rollback_app "$PREVIOUS_IMAGE"
+    echo "ERROR: MCP protected resource metadata smoke test failed."
+    exit 1
+fi
+
+if ! curl -fsS --max-time 15 "https://${DOMAIN}/.well-known/oauth-authorization-server" | grep -q "\"${GAW_PUBLIC_URL}\""; then
+    rollback_app "$PREVIOUS_IMAGE"
+    echo "ERROR: OAuth authorization server metadata smoke test failed."
     exit 1
 fi
 

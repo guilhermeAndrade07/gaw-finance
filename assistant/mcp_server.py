@@ -20,6 +20,7 @@ django.setup()
 from asgiref.sync import sync_to_async  # noqa: E402
 from django.conf import settings  # noqa: E402
 from django.contrib.auth import get_user_model  # noqa: E402
+from django.db import close_old_connections, connection  # noqa: E402
 from mcp.server.auth.middleware.auth_context import get_access_token  # noqa: E402
 from mcp.server.auth.provider import AccessToken  # noqa: E402
 from mcp.server.auth.settings import AuthSettings  # noqa: E402
@@ -29,6 +30,8 @@ from mcp.server.transport_security import TransportSecuritySettings  # noqa: E40
 from mcp_types import ToolAnnotations  # noqa: E402
 from oauth2_provider.models import get_access_token_model  # noqa: E402
 from pydantic import Field  # noqa: E402
+from starlette.requests import Request  # noqa: E402
+from starlette.responses import JSONResponse, Response  # noqa: E402
 
 from assistant import entries, queries  # noqa: E402
 from assistant.services import connection_for_access_token, touch_last_used  # noqa: E402
@@ -37,11 +40,27 @@ SCOPE_READ = 'finance:read'
 SCOPE_WRITE = 'finance:write'
 
 
+async def run_db(func, *args, **kwargs):
+    """Executa código que usa o ORM do Django fora do loop assíncrono.
+
+    Fora do ciclo request/response do Django, ninguém fecha conexões velhas ou
+    quebradas (ex.: Postgres reiniciado). Por isso cada chamada descarta as conexões
+    inutilizáveis antes e depois de rodar, como o Django faz a cada requisição.
+    """
+    def _call():
+        close_old_connections()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            close_old_connections()
+    return await sync_to_async(_call, thread_sensitive=True)()
+
+
 class DjangoOAuthTokenVerifier:
     """Valida tokens de acesso emitidos pela django-oauth-toolkit."""
 
     async def verify_token(self, token: str) -> AccessToken | None:
-        return await sync_to_async(self._verify, thread_sensitive=True)(token)
+        return await run_db(self._verify, token)
 
     def _verify(self, token: str) -> AccessToken | None:
         checksum = hashlib.sha256(token.encode('utf-8')).hexdigest()
@@ -148,7 +167,7 @@ async def _run_entry(create, **kwargs):
             return create(_current_user(), _current_origin(), **kwargs)
         except queries.QueryError as exc:
             raise ToolError(str(exc)) from exc
-    return await sync_to_async(_run, thread_sensitive=True)()
+    return await run_db(_run)
 
 
 async def _run_query(query, **kwargs):
@@ -158,7 +177,7 @@ async def _run_query(query, **kwargs):
             return query(_current_user(), **kwargs)
         except queries.QueryError as exc:
             raise ToolError(str(exc)) from exc
-    return await sync_to_async(_run, thread_sensitive=True)()
+    return await run_db(_run)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -301,6 +320,22 @@ async def lancar_saida(
         entries.create_outflow, banco_id=banco_id, valor=valor, descricao=descricao,
         categoria_id=categoria_id, confirmar_duplicado=confirmar_duplicado,
     )
+
+
+def _database_ok() -> bool:
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT 1')
+        return cursor.fetchone() == (1,)
+
+
+@mcp.custom_route('/health', methods=['GET'], include_in_schema=False)
+async def health(request: Request) -> Response:
+    """Healthcheck do container (sem token): servidor no ar e banco acessível."""
+    try:
+        ok = await run_db(_database_ok)
+    except Exception:
+        ok = False
+    return JSONResponse({'status': 'ok' if ok else 'error'}, status_code=200 if ok else 503)
 
 
 app = mcp.streamable_http_app(

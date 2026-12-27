@@ -3,10 +3,52 @@ http:
     gaw_finance_app:
       entryPoints:
         - websecure
-      rule: "Host(`gawfinance.gawsystems.com.br`) || Host(`www.gawfinance.gawsystems.com.br`)"
+      rule: "Host(`finance.gawsystems.com.br`)"
       service: gaw_finance_app
       tls:
         certResolver: letsencrypt
+
+    # Assistente de IA: servidor MCP e seus metadados (RFC 9728). Tem prioridade sobre
+    # o roteador do app no mesmo host; /oauth/* e /.well-known/oauth-authorization-server
+    # continuam no Django.
+    gaw_finance_mcp:
+      entryPoints:
+        - websecure
+      rule: "Host(`finance.gawsystems.com.br`) && (Path(`/mcp`) || PathPrefix(`/mcp/`) || PathPrefix(`/.well-known/oauth-protected-resource`))"
+      priority: 100
+      middlewares:
+        - gaw_finance_mcp_ratelimit
+      service: gaw_finance_mcp
+      tls:
+        certResolver: letsencrypt
+
+    # Domínio antigo: redireciona para o novo mantendo o caminho.
+    gaw_finance_legacy_domain:
+      entryPoints:
+        - websecure
+      rule: "Host(`gawfinance.gawsystems.com.br`) || Host(`www.gawfinance.gawsystems.com.br`)"
+      middlewares:
+        - gaw_finance_redirect_new_domain
+      service: gaw_finance_app
+      tls:
+        certResolver: letsencrypt
+
+  middlewares:
+    # 60 requisições por minuto por IP (rajada de até 20). O tráfego chega pela
+    # Cloudflare, que informa o IP real do cliente em CF-Connecting-IP.
+    gaw_finance_mcp_ratelimit:
+      rateLimit:
+        average: 60
+        period: 1m
+        burst: 20
+        sourceCriterion:
+          requestHeaderName: CF-Connecting-IP
+
+    gaw_finance_redirect_new_domain:
+      redirectRegex:
+        regex: "^https?://[^/]+/?(.*)"
+        replacement: "https://finance.gawsystems.com.br/${1}"
+        permanent: true
 
   services:
     gaw_finance_app:
@@ -14,3 +56,9 @@ http:
         passHostHeader: true
         servers:
           - url: "http://tasks.gaw_finance_app:8000"
+
+    gaw_finance_mcp:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://tasks.gaw_finance_mcp:8001"

@@ -58,6 +58,9 @@ Traefik
 
 ### Variáveis de ambiente
 
+Em produção são derivadas de `DOMAIN` (`.env.prod`) pelo `stack.yml` e pelo `deploy.sh`; não precisam ser
+definidas à mão.
+
 | Variável | Produção | Desenvolvimento (padrão) |
 |---|---|---|
 | `GAW_PUBLIC_URL` | `https://finance.gawsystems.com.br` | `http://localhost:8000` |
@@ -73,6 +76,8 @@ python manage.py runserver 8000              # servidor de autorização + siste
 uvicorn assistant.mcp_server:app --port 8001 # servidor MCP
 claude mcp add --transport http gaw-finance http://localhost:8001/mcp
 ```
+
+Com Docker: `docker compose up` sobe também o serviço `mcp` na porta 8001.
 
 ## Ferramentas (v1)
 
@@ -103,7 +108,7 @@ saldo insuficiente) e geram evento de auditoria identificando a IA.
 | 2 | MCP: ferramentas de consulta + testes de isolamento entre usuários | ✅ concluída |
 | 3 | MCP: lançar entrada/saída + checagem de `finance:write` | ✅ concluída |
 | 4 | Aba Assistente de IA + "Minhas conexões" | ✅ concluída |
-| 5 | Infra: serviço `mcp` no compose/stack, rotas Traefik, healthcheck | pendente |
+| 5 | Infra: serviço `mcp` no compose/stack, rotas Traefik, healthcheck | ✅ concluída |
 | 6 | Teste real na VPS com Claude e ChatGPT | pendente |
 | 7 | Documentação final | pendente |
 
@@ -255,6 +260,50 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
   5 minutos do último uso, token renovado).
 - Navegador (Chromium) sobre uma **cópia** do banco: tela no desktop e no celular, botão *Copiar*
   (conteúdo conferido na área de transferência), abas, modal e desconexão pelo clique, sem erros no console.
+
+## Resultado da etapa 5
+
+### O que foi feito
+
+- **Domínio**: o sistema passa a ser `https://finance.gawsystems.com.br`. Traefik, `.env.prod` local,
+  comando `create_owner_invite` e documentação ajustados. O domínio antigo
+  (`gawfinance.gawsystems.com.br`, com e sem `www`) redireciona com 301 mantendo o caminho.
+- **Serviço `mcp`** no `stack.yml`: mesma imagem do app, `entrypoint-mcp.sh` (carrega os segredos,
+  espera o banco e inicia o Uvicorn na porta 8001), 2 réplicas de 0,25 CPU / 256 MB, atualização
+  `start-first` com rollback automático, mesmas redes e segredos do app.
+- **Variáveis**: `GAW_PUBLIC_URL`, `MCP_RESOURCE_URL`, `MCP_ALLOWED_HOSTS` e `MCP_ALLOWED_ORIGINS`
+  derivadas de `DOMAIN` no app, no mcp, no Celery e no job de release. Em produção o Django recusa
+  iniciar com URLs de localhost ou incoerentes.
+- **Traefik**: rota do `mcp` (`/mcp` e `/.well-known/oauth-protected-resource*`, prioridade 100) com
+  limite de 60 requisições/minuto por IP (rajada de 20, pelo `CF-Connecting-IP` da Cloudflare).
+- **Healthcheck**: rota `/health` no servidor MCP (sem token, testa o banco, não exposta pelo Traefik).
+- **Conexões com o banco**: o MCP roda fora do ciclo de requisição do Django; cada chamada agora
+  descarta conexões velhas/quebradas antes e depois (`close_old_connections`). Sem isso, um restart
+  do Postgres deixaria o MCP falhando até reiniciar o container.
+- **Deploy** (`scripts/deploy.sh`): valida `DOMAIN` em `ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS`, espera o
+  `mcp` 2/2, testa `/mcp` sem token (401) e os dois metadados OAuth com o domínio certo, e faz rollback
+  do app e do mcp se algo falhar. CI envia também o `entrypoint-mcp.sh`; o gate confere sua sintaxe.
+- **Docker local** (`docker-compose.yml`): serviço `mcp` na porta 8001.
+
+### Testes
+
+- 7 testes em `assistant/test_mcp_runtime.py`: `/health` (ok e banco fora, sem vazar detalhes), `/mcp`
+  continua exigindo token, metadados públicos, `close_old_connections` antes e depois (inclusive em erro).
+- Docker Compose num projeto isolado (`gawmcp-e2e`, volumes próprios removidos ao final; volumes
+  existentes intocados): build da imagem, healthchecks saudáveis, descoberta OAuth, lançamento e
+  consulta pelo MCP com token real, e **restart do Postgres** sem reiniciar o MCP (continuou funcionando).
+- Traefik v3 com o `dynamic.yml` (adaptado para HTTP local): configuração carregada sem erros, cada rota
+  no serviço certo, `/health` não exposto, redirecionamento 301 do domínio antigo, limite por IP (429 após
+  a rajada, outro IP e as telas não afetados).
+- `docker stack config` valida o `stack.yml`; `bash -n` nos scripts; validação de produção do `settings.py`
+  conferida (recusa localhost/URLs incoerentes, aceita a configuração correta).
+
+### Pendências para a etapa 6 (VPS)
+
+- Atualizar o `.env.prod` **da VPS**: `DOMAIN=finance.gawsystems.com.br`, `ALLOWED_HOSTS` e
+  `CSRF_TRUSTED_ORIGINS` com o novo domínio.
+- DNS na Cloudflare: registro de `finance.gawsystems.com.br` (proxy ligado) apontando para a VPS; manter o
+  do domínio antigo para o redirecionamento funcionar.
 
 ## Limitações conhecidas
 

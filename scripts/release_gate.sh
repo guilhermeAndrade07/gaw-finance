@@ -38,7 +38,7 @@ echo "=== Migrations ==="
 "$PYTHON" manage.py makemigrations --check --dry-run
 
 echo "=== Shell syntax ==="
-bash -n entrypoint.sh entrypoint-celery.sh entrypoint-release.sh \
+bash -n entrypoint.sh entrypoint-celery.sh entrypoint-release.sh entrypoint-mcp.sh \
     scripts/load_runtime_env.sh scripts/deploy.sh \
     scripts/backup.sh scripts/restore.sh
 

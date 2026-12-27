@@ -46,7 +46,7 @@ ALLOWED_HOSTS=seudominio.com,.seudominio.com,localhost,127.0.0.1
 CSRF_TRUSTED_ORIGINS=https://seudominio.com,https://*.seudominio.com
 POSTGRES_DB=gaw_db
 POSTGRES_USER=gaw_db_user
-DOMAIN=seudominio.com
+DOMAIN=seudominio.com          # ex.: finance.gawsystems.com.br; deve estar em ALLOWED_HOSTS e (com https://) em CSRF_TRUSTED_ORIGINS
 ACME_EMAIL=seu-email@exemplo.com
 GHCR_USER=guilhermeAndrade07
 GHCR_TOKEN=seu-github-pat
@@ -71,6 +71,7 @@ bash scripts/deploy.sh --skip-build
 | Servico | Replicas | Redes | Funcao |
 |---|---|---|---|
 | `app` | 2 | traefik_public, internal | Django + Gunicorn |
+| `mcp` | 2 | traefik_public, internal | Servidor MCP do Assistente de IA (Uvicorn, mesma imagem) |
 | `db` | 1 | internal | PostgreSQL 16 |
 | `redis` | 1 | internal | Cache + Celery result backend |
 | `rabbitmq` | 1 | internal | Celery broker |
@@ -83,6 +84,7 @@ bash scripts/deploy.sh --skip-build
 | Servico | Check |
 |---|---|
 | app | HTTP GET `/health/` |
+| mcp | HTTP GET `/health` na porta 8001 (interno; testa o banco) |
 | db | `pg_isready` |
 | redis | `redis-cli ping` |
 | rabbitmq | `rabbitmq-diagnostics check_port_connectivity` |
@@ -123,6 +125,25 @@ O workflow do GitHub Actions (`.github/workflows/deploy.yml`) executa em push pa
 | `SSH_HOST` | IP da VPS |
 | `SSH_USER` | Usuario SSH |
 | `SSH_PRIVATE_KEY` | Chave privada SSH |
+
+## Assistente de IA (MCP)
+
+O serviço `mcp` usa a mesma imagem do app com `entrypoint-mcp.sh` (Uvicorn na porta 8001).
+As URLs do assistente são derivadas de `DOMAIN` no `stack.yml` (app, mcp e Celery) e no job de release:
+
+| Variável | Valor |
+|---|---|
+| `GAW_PUBLIC_URL` | `https://${DOMAIN}` |
+| `MCP_RESOURCE_URL` | `https://${DOMAIN}/mcp` |
+| `MCP_ALLOWED_HOSTS` | `${DOMAIN}` |
+| `MCP_ALLOWED_ORIGINS` | `https://${DOMAIN}` |
+
+Em produção o Django recusa iniciar se essas URLs não forem HTTPS públicas e coerentes entre si.
+
+Rotas no Traefik (`traefik/dynamic.yml`): `/mcp` e `/.well-known/oauth-protected-resource*` vão para o `mcp`
+(prioridade 100, limite de 60 requisições/minuto por IP com rajada de 20, pelo cabeçalho `CF-Connecting-IP`);
+todo o resto, inclusive `/oauth/*` e `/.well-known/oauth-authorization-server`, vai para o app.
+O domínio antigo (`gawfinance.gawsystems.com.br`, com e sem `www`) redireciona com 301 para o novo.
 
 ## Cloudflare
 

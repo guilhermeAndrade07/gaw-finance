@@ -32,7 +32,9 @@ Confirme que:
 - `DJANGO_ENV=prd`;
 - `DEBUG=False`;
 - `ALLOWED_HOSTS` e `CSRF_TRUSTED_ORIGINS` nao usam wildcard;
-- `DOMAIN` e `ACME_EMAIL` estao corretos;
+- `DOMAIN` e `ACME_EMAIL` estao corretos (`DOMAIN=finance.gawsystems.com.br`);
+- `ALLOWED_HOSTS` contem `DOMAIN` e `CSRF_TRUSTED_ORIGINS` contem `https://DOMAIN` (o deploy recusa se nao);
+- o DNS de `DOMAIN` (e do dominio antigo, para o redirecionamento) aponta para a VPS pela Cloudflare;
 - `SSH_HOST`, `SSH_USER` e `SSH_PRIVATE_KEY` estao configurados no CI;
 - o servidor tem acesso ao GHCR.
 
@@ -47,17 +49,20 @@ O job de deploy:
 3. cria backup do banco e media;
 4. roda migrations e `collectstatic` em job isolado;
 5. publica a stack;
-6. agrega app, Celery worker e Celery beat;
-7. testa `/ready/` e `/login/`;
-8. faz rollback do app se o smoke test falhar.
+6. agrega app, mcp (Assistente de IA), Celery worker e Celery beat;
+7. testa `/ready/`, `/login/`, `/mcp` sem token (espera 401) e os metadados OAuth
+   (`/.well-known/oauth-protected-resource/mcp` e `/.well-known/oauth-authorization-server`);
+8. faz rollback do app e do mcp se algum smoke test falhar.
 
 ## 4. Smoke test manual
 
 Depois do deploy:
 
 ```bash
-curl -fsS https://gawfinance.gawsystems.com.br/ready/
-curl -fsSI https://gawfinance.gawsystems.com.br/login/
+curl -fsS https://finance.gawsystems.com.br/ready/
+curl -fsSI https://finance.gawsystems.com.br/login/
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://finance.gawsystems.com.br/mcp   # 401
+curl -fsS https://finance.gawsystems.com.br/.well-known/oauth-protected-resource/mcp
 ```
 
 Verifique tambem:
@@ -88,8 +93,8 @@ O script nao substitui producao automaticamente. Apos validar a database tempora
 
 Em caso de falha:
 
-1. verifique `docker service ps gaw_finance_app`;
-2. verifique `docker service logs gaw_finance_app`;
+1. verifique `docker service ps gaw_finance_app` (e `gaw_finance_mcp`);
+2. verifique `docker service logs gaw_finance_app` (e `gaw_finance_mcp`);
 3. se o problema for de imagem, faca rollback do app:
 
 ```bash
@@ -108,5 +113,6 @@ A versao pode ser liberada apenas se:
 - `/ready/` retornou `200`;
 - `/login/` respondeu;
 - Celery worker e beat estao saudaveis;
+- o servico `mcp` esta 2/2 e `/mcp` sem token responde `401`;
 - nao ha vulnerabilidades conhecidas em dependencias Python;
 - rollback foi testado ou o plano de rollback foi revisado.

@@ -327,6 +327,14 @@ GAW_PUBLIC_URL = env('GAW_PUBLIC_URL', default='http://localhost:8000').rstrip('
 MCP_RESOURCE_URL = env('MCP_RESOURCE_URL', default='http://localhost:8001/mcp').rstrip('/')
 MCP_ALLOWED_HOSTS = env.list('MCP_ALLOWED_HOSTS', default=['localhost:*', '127.0.0.1:*'])
 MCP_ALLOWED_ORIGINS = env.list('MCP_ALLOWED_ORIGINS', default=[GAW_PUBLIC_URL])
+
+if ENVIRONMENT == 'prd':
+    if not GAW_PUBLIC_URL.startswith('https://') or 'localhost' in GAW_PUBLIC_URL:
+        raise RuntimeError('GAW_PUBLIC_URL de produção deve ser a URL HTTPS pública do sistema.')
+    if MCP_RESOURCE_URL != f'{GAW_PUBLIC_URL}/mcp':
+        raise RuntimeError('MCP_RESOURCE_URL de produção deve ser GAW_PUBLIC_URL + "/mcp".')
+    if any('*' in host or 'localhost' in host for host in MCP_ALLOWED_HOSTS):
+        raise RuntimeError('MCP_ALLOWED_HOSTS de produção deve conter só o domínio público.')
 ASSISTANT_CONNECTION_MAX_DAYS = 90
 
 # W008 avisa que redirect URIs http são aceitos. Precisamos deles para clientes nativos
