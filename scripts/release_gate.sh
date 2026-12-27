@@ -24,8 +24,15 @@ echo "=== Python dependencies audit ==="
 # mesmo dict "options" entre chamadas de jwt.decode(); o projeto não chama o PyJWT
 # diretamente e o simplejwt cria um dict novo a cada chamada. Remover este ignore
 # quando o PyJWT publicar a correção.
+#
+# CVE-2026-137940 (Pillow): ainda sem versão corrigida. A falha está no ImageMath
+# (divisão/módulo de INT32_MIN por -1 em imagens modo "I" vindas de TIFF). O projeto
+# não usa Pillow diretamente; só o reportlab o usa para gerar PDFs, sem ImageMath, e
+# o sistema não abre imagens enviadas por usuários. Remover este ignore quando o
+# Pillow publicar a correção.
 "$PYTHON" -m pip_audit -r requirements.txt --progress-spinner off \
-    --ignore-vuln PYSEC-2026-4146
+    --ignore-vuln PYSEC-2026-4146 \
+    --ignore-vuln CVE-2026-137940
 
 echo "=== Python lint ==="
 "$PYTHON" -m flake8 .
