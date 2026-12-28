@@ -1,5 +1,11 @@
 # API REST
 
+> **Desligada em produção.** O login JWT pede só usuário e senha, sem MFA, e nada
+> do sistema usa esta API: as telas usam a sessão do navegador e o assistente de IA
+> usa OAuth. Com `API_V1_ENABLED=false` (padrão quando `DJANGO_ENV=prd`), toda rota
+> `/api/v1/*` responde 404. Em dev e nos testes ela continua ligada. Para religar em
+> produção, ponha `API_V1_ENABLED=true` no `.env.prod` e refaça o deploy.
+
 ## Autenticacao
 
 A API usa JWT (SimpleJWT).

@@ -16,6 +16,8 @@ from pathlib import Path
 
 import environ
 
+from app.client_ip import CLOUDFLARE_NETWORKS
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env(
@@ -123,13 +125,13 @@ LOGIN_REDIRECT_URL = '/'
 
 LOGOUT_REDIRECT_URL = '/login/'
 
-# Mantém o usuário autenticado por um dia inteiro após o login completo
-# (email + senha + código do autenticador). A verificação MFA também vale
-# 24h; após esse período é pedido somente o código do autenticador,
-# sem precisar repetir email e senha.
-SESSION_COOKIE_AGE = 24 * 60 * 60
+# MFA é obrigatório para todo usuário (accounts.middleware.MFAMiddleware).
+# Após o login completo (email + senha + código do autenticador) a sessão e a
+# verificação MFA valem 48h; o logout encerra as duas na hora. Manter os dois
+# valores iguais, senão o sistema pede senha ou código antes do esperado.
+SESSION_COOKIE_AGE = 48 * 60 * 60
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
-MFA_VERIFICATION_VALIDITY_HOURS = 24
+MFA_VERIFICATION_VALIDITY_HOURS = 48
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -143,6 +145,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'app.middleware.SecurityHeadersMiddleware',
     'auditing.middleware.RequestIDMiddleware',
+    'app.middleware.ApiV1GateMiddleware',
 ]
 
 ROOT_URLCONF = 'app.urls'
@@ -223,6 +226,10 @@ NUMBER_GROUPING = 3
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
+# API JWT (/api/v1/*): o login dela não pede MFA. Desligada em produção por padrão;
+# as telas usam sessão e o assistente de IA usa OAuth. Ver app.middleware.ApiV1GateMiddleware.
+API_V1_ENABLED = env.bool('API_V1_ENABLED', default=ENVIRONMENT != 'prd')
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
@@ -238,6 +245,13 @@ REST_FRAMEWORK = {
     },
 }
 
+
+# Proxies cujo X-Forwarded-For é confiável (ver app/client_ip.py). Em produção, a
+# Cloudflare; manter igual a forwardedHeaders.trustedIPs em traefik/traefik.yml.
+TRUSTED_PROXY_NETWORKS = env.list(
+    'TRUSTED_PROXY_NETWORKS',
+    default=CLOUDFLARE_NETWORKS if ENVIRONMENT == 'prd' else [],
+)
 
 AUTH_RATE_LIMITS = {
     'login': {'limit': 10, 'window_seconds': 300},

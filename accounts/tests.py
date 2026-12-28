@@ -1,6 +1,7 @@
 import io
 import re
 from datetime import timedelta
+from unittest import mock
 
 import pyotp
 from django.contrib.auth.models import User
@@ -11,6 +12,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from accounts.models import Account, Invite, MFASetup, RecoveryCode
+from accounts.testing import login_with_mfa
 from banks.models import Bank
 from categories.defaults import DEFAULT_CATEGORY_NAMES
 from categories.models import Category
@@ -28,7 +30,9 @@ class RateLimitTests(TestCase):
             'invite_accept': {'limit': 2, 'window_seconds': 60},
         }
     )
-    def test_login_is_rate_limited(self):
+    # Relógio parado: a contagem usa janelas fixas e recomeçaria se o teste cruzasse a virada.
+    @mock.patch('accounts.rate_limit.time', **{'time.return_value': 1_800_000_000})
+    def test_login_is_rate_limited(self, _clock):
         User.objects.create_user(
             username='rate-login',
             email='rate-login@gawfinance.com',
@@ -85,7 +89,9 @@ class EmailLoginTests(TestCase):
             'password': 'senha-forte-123',
         })
 
-        self.assertRedirects(response, '/')
+        # Senha certa leva adiante, mas o MFA (obrigatório para todos) vem antes do painel.
+        self.assertRedirects(response, '/', fetch_redirect_response=False)
+        self.assertRedirects(self.client.get('/'), reverse('mfa_setup'))
 
     def test_login_rejects_invalid_email(self):
         response = self.client.post(reverse('login'), {
@@ -112,7 +118,7 @@ class AccountFlowTests(TestCase):
         Bank.objects.create(user=user_one, name='Banco A', account_type='Corrente', agency=1, account=11)
         Bank.objects.create(user=user_two, name='Banco B', account_type='Corrente', agency=2, account=22)
 
-        self.client.force_login(user_one)
+        login_with_mfa(self.client, user_one)
         response = self.client.get(reverse('bank_list'))
 
         self.assertEqual(response.status_code, 200)
@@ -326,7 +332,7 @@ class PasswordChangeTests(TestCase):
             email='troca-senha@gawfinance.com',
             password='senha-atual-123',
         )
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         Account.objects.get_or_create(user=self.user)
 
     def test_anonymous_is_redirected_to_login(self):

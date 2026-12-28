@@ -1,13 +1,15 @@
 from django.contrib.auth.models import User
 from django.test import TestCase, Client
 
+from accounts.testing import login_with_mfa
+
 
 class ReportViewTests(TestCase):
     def setUp(self):
         from django.contrib.auth.models import User
         self.user = User.objects.create_user(username='testuser', password='testpass123')
         self.client = Client()
-        self.client.login(username='testuser', password='testpass123')
+        login_with_mfa(self.client, self.user)
 
     def test_custom_report_requires_auth(self):
         c = Client()
@@ -152,7 +154,7 @@ class GoalsReportSectionTests(TestCase):
         self.assertEqual(rows[-1]['spent'], self.Decimal('999.00'))
 
     def test_custom_report_with_goals_section(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
         resp = self.client.get('/reports/custom/?sections=goals&month=8&year=2026')
 
@@ -160,7 +162,7 @@ class GoalsReportSectionTests(TestCase):
         self.assertEqual(resp['Content-Type'], 'application/pdf')
 
     def test_custom_report_goals_section_without_goals(self):
-        self.client.force_login(self.other_user)
+        login_with_mfa(self.client, self.other_user)
 
         resp = self.client.get('/reports/custom/?sections=goals&month=1&year=2025')
 
@@ -168,7 +170,7 @@ class GoalsReportSectionTests(TestCase):
         self.assertEqual(resp['Content-Type'], 'application/pdf')
 
     def test_report_page_offers_goals_section(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
         resp = self.client.get('/reports/')
 

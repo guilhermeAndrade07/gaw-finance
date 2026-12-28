@@ -51,7 +51,8 @@ O job de deploy:
 5. publica a stack;
 6. agrega app, mcp (Assistente de IA), Celery worker e Celery beat;
 7. testa `/ready/`, `/login/`, `/mcp` sem token (espera 401) e os metadados OAuth
-   (`/.well-known/oauth-protected-resource/mcp` e `/.well-known/oauth-authorization-server`);
+   (`/.well-known/oauth-protected-resource/mcp` e `/.well-known/oauth-authorization-server`)
+   e confere que a API JWT está desligada (`/api/v1/authentication/token/` responde 404);
 8. faz rollback do app e do mcp se algum smoke test falhar.
 
 ## 4. Smoke test manual
@@ -62,6 +63,7 @@ Depois do deploy:
 curl -fsS https://finance.gawsystems.com.br/ready/
 curl -fsSI https://finance.gawsystems.com.br/login/
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://finance.gawsystems.com.br/mcp   # 401
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://finance.gawsystems.com.br/api/v1/authentication/token/   # 404
 curl -fsS https://finance.gawsystems.com.br/.well-known/oauth-protected-resource/mcp
 ```
 

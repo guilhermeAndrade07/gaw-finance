@@ -9,7 +9,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from .models import MFASetup
 
 MFA_VALIDITY = timedelta(
-    hours=getattr(settings, 'MFA_VERIFICATION_VALIDITY_HOURS', 24),
+    hours=getattr(settings, 'MFA_VERIFICATION_VALIDITY_HOURS', 48),
 )
 
 
@@ -67,7 +67,8 @@ class MFAMiddleware:
 
     def __call__(self, request):
         user = getattr(request, 'user', None)
-        if user and user.is_authenticated and (user.is_staff or user.is_superuser):
+        # MFA obrigatório para todo usuário autenticado (comum, staff e superusuário).
+        if user and user.is_authenticated:
             path = request.path
             allowed_prefixes = ('/mfa/', '/logout/', '/static/', '/media/')
 

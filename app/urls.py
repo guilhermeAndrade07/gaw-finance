@@ -4,7 +4,7 @@ from django.contrib.auth import views as auth_views
 
 from oauth2_provider import urls as oauth2_urls
 
-from accounts.views import LoginView
+from accounts.views import LoginView, admin_login_redirect
 from assistant.views import (
     AssistantAuthorizationView,
     AssistantClientManagementView,
@@ -14,6 +14,8 @@ from . import views
 
 
 urlpatterns = [
+    # Login do admin sempre pela tela do sistema (limite de tentativas, auditoria, MFA).
+    path('admin/login/', admin_login_redirect, name='admin_login_redirect'),
     path('admin/', admin.site.urls),
 
     path('login/', LoginView.as_view(), name='login'),

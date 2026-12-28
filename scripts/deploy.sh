@@ -323,6 +323,14 @@ if ! curl -fsS --max-time 15 "https://${DOMAIN}/.well-known/oauth-authorization-
     exit 1
 fi
 
+# API JWT (/api/v1/*): login sem MFA, tem que estar desligada salvo pedido explícito.
+if [ "${API_V1_ENABLED:-false}" != "true" ] \
+    && [ "$(http_status -X POST -H 'Content-Type: application/json' -d '{}' "https://${DOMAIN}/api/v1/authentication/token/")" != "404" ]; then
+    rollback_app "$PREVIOUS_IMAGE"
+    echo "ERROR: JWT API smoke test failed (expected 404 at /api/v1/authentication/token/)."
+    exit 1
+fi
+
 echo "=== Deploy complete ==="
 echo "Image: ${APP_IMAGE}"
 echo "Check status with: docker stack services $STACK_NAME"

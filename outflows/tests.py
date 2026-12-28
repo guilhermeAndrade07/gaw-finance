@@ -14,6 +14,8 @@ from outflows.forms import OutflowForm
 from outflows.models import Outflow
 from outflows.services import delete_outflow, register_outflow, update_outflow
 
+from accounts.testing import login_with_mfa
+
 
 class OutflowBalanceSignalTests(TestCase):
     def setUp(self):
@@ -239,7 +241,7 @@ class OutflowListFilterTests(TestCase):
             balance=Decimal('100.00'),
         )
         self.category = Category.objects.create(user=self.user, name='Categoria filtro')
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
     def _create_outflow(self, title, month, year):
         outflow = Outflow.objects.create(

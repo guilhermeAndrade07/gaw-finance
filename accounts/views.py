@@ -348,3 +348,14 @@ class PasswordChangeView(LoginRequiredMixin, auth_views.PasswordChangeView):
 class PasswordChangeDoneView(LoginRequiredMixin, auth_views.PasswordChangeDoneView):
     login_url = 'login'
     template_name = 'accounts/password_change_done.html'
+
+
+def admin_login_redirect(request):
+    """Substitui a tela de login do admin do Django pela do sistema.
+
+    A tela padrão (/admin/login/) não tem o limite de tentativas nem a auditoria do
+    login do GAW Finance. Depois do login (e do MFA, obrigatório para staff) o
+    usuário volta para o admin.
+    """
+    next_url = safe_next_url(request, default=reverse('admin:index'))
+    return redirect(f"{reverse('login')}?{urlencode({'next': next_url})}")

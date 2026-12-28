@@ -4,12 +4,11 @@ import time
 from django.conf import settings
 from django.core.cache import caches
 
+from app.client_ip import get_client_ip as _real_client_ip
+
 
 def get_client_ip(request):
-    forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if forwarded_for:
-        return forwarded_for.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR') or 'unknown'
+    return _real_client_ip(request) or 'unknown'
 
 
 def _cache_key(scope, identifier, window_seconds):

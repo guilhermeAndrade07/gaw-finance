@@ -1,4 +1,6 @@
 """Testes da aba "Assistente de IA" e de "Minhas conexões" (etapa 4)."""
+
+from accounts.testing import login_with_mfa
 from datetime import timedelta
 from unittest import mock
 
@@ -34,7 +36,7 @@ class AssistantPageTests(OAuthTestMixin, TestCase):
         self.assertIn(reverse('login'), response['Location'])
 
     def test_regular_user_sees_page_link_and_menu(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, settings.MCP_RESOURCE_URL)
@@ -43,7 +45,7 @@ class AssistantPageTests(OAuthTestMixin, TestCase):
         self.assertContains(response, 'copy_to_clipboard.js')
 
     def test_sidebar_item_on_other_pages(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         self.assertContains(self.client.get(reverse('bank_list')), 'Assistente de IA')
 
     def test_lists_only_own_connections_with_details(self):
@@ -88,7 +90,7 @@ class AssistantPageTests(OAuthTestMixin, TestCase):
                 user=self.user, application=self.app, token_family=f'00000000-0000-0000-0000-{index:012d}',
                 scope='finance:read', expires_at=timezone.now() + timedelta(days=1), revoked_at=timezone.now(),
             )
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(self.url)
         self.assertEqual(len(response.context['inactive_connections']), 10)
         self.assertContains(response, 'Desconectada', count=10)
@@ -152,7 +154,7 @@ class RevokeConnectionTests(OAuthTestMixin, TestCase):
 
     def test_cannot_revoke_other_users_connection(self):
         intruder = User.objects.create_user(username='intruso', password='senha-forte-123')
-        self.client.force_login(intruder)
+        login_with_mfa(self.client, intruder)
         self.assertEqual(self.client.post(self.revoke_url).status_code, 404)
         self.connection.refresh_from_db()
         self.assertIsNone(self.connection.revoked_at)

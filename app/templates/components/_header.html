@@ -51,6 +51,12 @@
               <iconify-icon icon="mdi:account" class="me-1 font-17 align-middle"></iconify-icon>
               <span class="align-middle">Minha Conta</span>
             </a>
+            {% if user.is_staff %}
+            <a href="{% url 'admin:index' %}" class="dropdown-item">
+              <iconify-icon icon="mdi:shield-account" class="me-1 font-17 align-middle"></iconify-icon>
+              <span class="align-middle">Painel administrativo</span>
+            </a>
+            {% endif %}
             <div class="dropdown-divider"></div>
             <form action="{% url 'logout' %}" method="post" id="logout-form">
               {% csrf_token %}

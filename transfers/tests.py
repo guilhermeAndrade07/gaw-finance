@@ -13,6 +13,8 @@ from outflows.models import Outflow
 from .models import BankTransfer
 from .services import create_bank_transfer
 
+from accounts.testing import login_with_mfa
+
 
 class BankTransferTests(TestCase):
     def setUp(self):
@@ -101,7 +103,7 @@ class BankTransferTests(TestCase):
         self.assertFalse(BankTransfer.objects.exists())
 
     def test_create_view_registers_transfer(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('transfer_create'),
             data={

@@ -14,6 +14,8 @@ from outflows.models import Outflow
 from .models import InvestmentAsset, InvestmentMovement
 from .services import register_investment_movement
 
+from accounts.testing import login_with_mfa
+
 
 class InvestmentFlowTests(TestCase):
     def setUp(self):
@@ -29,7 +31,7 @@ class InvestmentFlowTests(TestCase):
         )
 
     def test_create_investment_with_initial_apport_generates_outflow_and_movement(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
         response = self.client.post(
             reverse('investment_create'),
@@ -71,7 +73,7 @@ class InvestmentFlowTests(TestCase):
             current_value=Decimal('1000.00'),
         )
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('investment_movement_create'),
             data={

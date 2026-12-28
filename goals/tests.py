@@ -11,6 +11,8 @@ from categories.models import Category
 from goals.models import MonthlyGoal
 from outflows.models import Outflow
 
+from accounts.testing import login_with_mfa
+
 
 class MonthlyGoalTests(TestCase):
     def setUp(self):
@@ -51,7 +53,7 @@ class MonthlyGoalTests(TestCase):
         return outflow
 
     def test_goal_create_view_creates_goal(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('goal_create'),
             {
@@ -70,7 +72,7 @@ class MonthlyGoalTests(TestCase):
 
     def test_goal_create_rejects_duplicate_for_same_user_category_month_year(self):
         self._create_goal(category=self.category_food, value='300.00', month=8, year=2026)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('goal_create'),
             {
@@ -85,7 +87,7 @@ class MonthlyGoalTests(TestCase):
 
     def test_goal_create_allows_same_category_different_month(self):
         self._create_goal(category=self.category_food, value='300.00', month=8, year=2026)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('goal_create'),
             {
@@ -99,7 +101,7 @@ class MonthlyGoalTests(TestCase):
         self.assertEqual(MonthlyGoal.objects.filter(user=self.user, category=self.category_food).count(), 2)
 
     def test_goal_create_rejects_zero_value(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('goal_create'),
             {
@@ -121,7 +123,7 @@ class MonthlyGoalTests(TestCase):
             month=8,
             year=2026,
         )
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('goal_list'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Alimentacao')
@@ -130,7 +132,7 @@ class MonthlyGoalTests(TestCase):
     def test_goal_list_filters_by_month(self):
         self._create_goal(category=self.category_food, value='300.00', month=8, year=2026)
         self._create_goal(category=self.category_transport, value='200.00', month=9, year=2026)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('goal_list'), {'month': '8', 'year': '2026'})
         self.assertEqual(response.status_code, 200)
         goals = response.context['goals']
@@ -139,7 +141,7 @@ class MonthlyGoalTests(TestCase):
 
     def test_goal_update_view(self):
         goal = self._create_goal(category=self.category_food, value='300.00')
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('goal_update', kwargs={'pk': goal.id}),
             {
@@ -155,20 +157,20 @@ class MonthlyGoalTests(TestCase):
 
     def test_goal_delete_view(self):
         goal = self._create_goal(category=self.category_food, value='300.00')
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(reverse('goal_delete', kwargs={'pk': goal.id}))
         self.assertRedirects(response, reverse('goal_list'))
         self.assertFalse(MonthlyGoal.objects.filter(pk=goal.id).exists())
 
     def test_goal_update_is_user_scoped(self):
         goal = self._create_goal(category=self.category_food, value='300.00')
-        self.client.force_login(self.other_user)
+        login_with_mfa(self.client, self.other_user)
         response = self.client.get(reverse('goal_update', kwargs={'pk': goal.id}))
         self.assertEqual(response.status_code, 404)
 
     def test_goal_delete_is_user_scoped(self):
         goal = self._create_goal(category=self.category_food, value='300.00')
-        self.client.force_login(self.other_user)
+        login_with_mfa(self.client, self.other_user)
         response = self.client.post(reverse('goal_delete', kwargs={'pk': goal.id}))
         self.assertEqual(response.status_code, 404)
         self.assertTrue(MonthlyGoal.objects.filter(pk=goal.id).exists())
@@ -180,7 +182,7 @@ class MonthlyGoalTests(TestCase):
 
     def test_dashboard_shows_period_label_and_goals(self):
         self._create_goal(category=self.category_food, value='300.00', month=8, year=2026)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('goal_dashboard'), {'month': '8', 'year': '2026'})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Agosto de 2026')
@@ -190,7 +192,7 @@ class MonthlyGoalTests(TestCase):
         import json
 
         self._create_goal(category=self.category_food, value='300.00', month=8, year=2026)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('goal_dashboard'), {'month': '8', 'year': '2026'})
         self.assertEqual(response.status_code, 200)
 
@@ -217,7 +219,7 @@ class MonthlyGoalTests(TestCase):
         payload = '<img src=x onerror=alert(1)>'
         category = Category.objects.create(user=self.user, name=payload)
         self._create_goal(category=category, value='300.00')
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
         response = self.client.get(reverse('goal_dashboard'), {'month': '8', 'year': '2026'})
 
@@ -228,7 +230,7 @@ class MonthlyGoalTests(TestCase):
     def test_goal_progress_endpoint_returns_percentages(self):
         self._create_goal(category=self.category_food, value='300.00', month=8, year=2026)
         self._create_outflow(value='150.00', category=self.category_food)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('get_goal_progress'), {'month': '8', 'year': '2026'})
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -242,7 +244,7 @@ class MonthlyGoalTests(TestCase):
 
     def test_goal_progress_endpoint_requires_month_year(self):
         self._create_goal(category=self.category_food, value='300.00')
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('get_goal_progress'))
         self.assertEqual(response.status_code, 400)
 
@@ -291,7 +293,7 @@ class MonthlyGoalTests(TestCase):
         self.assertEqual(counts['total'], 3)
 
     def test_goal_default_initial_is_current_month_year(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('goal_create'))
         self.assertEqual(response.status_code, 200)
         today = date.today()

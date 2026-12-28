@@ -1,5 +1,7 @@
 import logging
 
+from app.client_ip import get_client_ip
+
 from .context import request_id_var
 from .models import AuditEvent
 
@@ -7,10 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 def client_ip(request):
-    forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-    if forwarded_for:
-        return forwarded_for.split(',')[0].strip() or None
-    return request.META.get('REMOTE_ADDR') or None
+    return get_client_ip(request)
 
 
 def user_agent(request):

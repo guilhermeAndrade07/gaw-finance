@@ -18,6 +18,8 @@ from payment.models import CreditCard, Payment
 from payment.serializers import InvoiceSerializer
 from signatures.models import Signature
 
+from accounts.testing import login_with_mfa
+
 
 class OwnershipIsolationTests(TestCase):
     def setUp(self):
@@ -284,7 +286,7 @@ class SecurityHeadersTests(TestCase):
             agency=1,
             account=11,
         )
-        self.client.force_login(user)
+        login_with_mfa(self.client, user)
 
         response = self.client.get(reverse('dashboard'))
 
@@ -320,7 +322,7 @@ class DashboardMainBankDefaultTests(TestCase):
             account=22,
         )
         self.category = Category.objects.create(user=self.user, name='Mercado')
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
     def _create_inflow(self, bank, value):
         return self.inflow_model.objects.create(
@@ -409,7 +411,7 @@ class DashboardCurrentDateTests(TestCase):
         from django.utils.formats import date_format
 
         user = User.objects.create_user(username='date-user', password='pass123')
-        self.client.force_login(user)
+        login_with_mfa(self.client, user)
 
         response = self.client.get(reverse('dashboard'))
 

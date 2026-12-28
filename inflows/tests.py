@@ -11,6 +11,8 @@ from banks.models import Bank
 from inflows.models import Inflow
 from inflows.services import delete_inflow, register_inflow, update_inflow
 
+from accounts.testing import login_with_mfa
+
 
 class InflowBalanceSignalTests(TestCase):
     def setUp(self):
@@ -129,7 +131,7 @@ class InflowListFilterTests(TestCase):
             initial_balance=Decimal('100.00'),
             balance=Decimal('100.00'),
         )
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
     def _create_inflow(self, title, month, year):
         inflow = Inflow.objects.create(user=self.user, title=title, bank=self.bank, value=Decimal('10.00'))

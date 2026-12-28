@@ -13,6 +13,8 @@ from payment.models import CreditCard, Payment
 from signatures.models import Signature, SignatureCharge
 from signatures.services import generate_signature_charges
 
+from accounts.testing import login_with_mfa
+
 
 class SignatureChargeTests(TestCase):
     _DEFAULT_CARD = object()
@@ -121,14 +123,14 @@ class SignatureChargeTests(TestCase):
 
     def test_signature_list_shows_credit_card(self):
         self._create_signature(billing_day=self.today.day)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('signature_list'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Cartao A')
         self.assertContains(response, 'Cartao')
 
     def test_signature_create_requires_credit_card(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('signature_create'),
             {
@@ -144,7 +146,7 @@ class SignatureChargeTests(TestCase):
         self.assertFalse(Signature.objects.filter(user=self.user, name='Spotify').exists())
 
     def test_signature_create_with_credit_card_succeeds(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('signature_create'),
             {
@@ -164,7 +166,7 @@ class SignatureChargeTests(TestCase):
 
     def test_request_does_not_trigger_charge(self):
         self._create_signature(billing_day=self.today.day)
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         self.client.get(reverse('signature_list'))
         self.assertFalse(Payment.objects.filter(user=self.user, card=self.card).exists())
 

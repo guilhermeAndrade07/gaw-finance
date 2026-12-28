@@ -19,6 +19,8 @@ from payment.services import (
     register_payment,
 )
 
+from accounts.testing import login_with_mfa
+
 
 class CreditCardPaymentTests(TestCase):
     def setUp(self):
@@ -57,7 +59,7 @@ class CreditCardPaymentTests(TestCase):
         )
 
     def test_payment_list_redirects_with_querystring(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('payment_list'), {'card': self.card.id})
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('invoice_list'), response['Location'])
@@ -73,7 +75,7 @@ class CreditCardPaymentTests(TestCase):
             value=Decimal('120.00'),
         )
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_list'), {'card': self.card.id})
 
         self.assertEqual(response.status_code, 200)
@@ -90,7 +92,7 @@ class CreditCardPaymentTests(TestCase):
             value=Decimal('1200.00'),
         )
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_list'), {'card': self.card.id})
 
         self.assertEqual(response.status_code, 200)
@@ -98,7 +100,7 @@ class CreditCardPaymentTests(TestCase):
         self.assertEqual(response.context['credit_available'], Decimal('0.00'))
 
     def test_payment_creation_requires_card(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('payment_create'),
             {
@@ -114,7 +116,7 @@ class CreditCardPaymentTests(TestCase):
         self.assertFalse(Payment.objects.filter(user=self.user, name='Compra sem cartao').exists())
 
     def test_installment_creation_keeps_selected_card(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('payment_create'),
             {
@@ -136,14 +138,14 @@ class CreditCardPaymentTests(TestCase):
         self.assertEqual(payments[1].value, Decimal('50.00'))
 
     def test_payment_create_prefills_selected_card_from_querystring(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('payment_create'), {'card': self.card.id})
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['form'].initial['card'], str(self.card.id))
 
     def test_credit_card_limit_cannot_be_negative(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('credit_card_create'),
             {
@@ -158,7 +160,7 @@ class CreditCardPaymentTests(TestCase):
         self.assertFalse(CreditCard.objects.filter(user=self.user, name='Cartao Negativo').exists())
 
     def test_credit_card_list_is_user_scoped(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('credit_card_list'))
 
         self.assertEqual(response.status_code, 200)
@@ -267,7 +269,7 @@ class InvoiceTests(TestCase):
         p1.save()
         p2.save()
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(reverse('invoice_pay', kwargs={'pk': invoice.id}))
         self.assertEqual(response.status_code, 200)
         invoice.refresh_from_db()
@@ -283,7 +285,7 @@ class InvoiceTests(TestCase):
             closing_date=date(2026, 6, 20),
             due_date=date(2026, 7, 10),
         )
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_list'), {'card': self.card.id})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Fatura Junho 2026')
@@ -298,7 +300,7 @@ class InvoiceTests(TestCase):
 
     def test_installment_assigns_each_to_invoice(self):
         from django.urls import reverse
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('payment_create'),
             {
@@ -349,27 +351,27 @@ class InvoiceTests(TestCase):
         p1.invoice = invoice
         p1.save()
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_detail', kwargs={'pk': invoice.id}))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Compra 5/6')
         self.assertContains(response, 'R$ 100,00')
 
     def test_payment_list_redirects_to_invoice_list(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('payment_list'))
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('invoice_list'), response['Location'])
 
     def test_payment_list_redirect_preserves_querystring(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('payment_list'), {'card': self.card.id, 'name': 'foo'})
         self.assertEqual(response.status_code, 302)
         self.assertIn(f'card={self.card.id}', response['Location'])
         self.assertIn('name=foo', response['Location'])
 
     def test_invoice_list_shows_warning_for_card_without_closing_day(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_list'), {'card': self.card_no_cycle.id})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Configure o')
@@ -388,7 +390,7 @@ class InvoiceTests(TestCase):
         p2.invoice = invoice
         p2.save()
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_list'), {'card': self.card.id})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Compra 5/6')
@@ -412,7 +414,7 @@ class InvoiceTests(TestCase):
         p2.invoice = inv2
         p2.save()
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_list'), {'card': self.card.id, 'name': 'Netflix'})
         self.assertEqual(response.status_code, 200)
         invoices = response.context['invoices']
@@ -431,7 +433,7 @@ class InvoiceTests(TestCase):
             status=Invoice.OPEN,
         )
 
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.get(reverse('invoice_list'), {'card': self.card.id, 'show_hidden': '1'})
         self.assertEqual(response.status_code, 200)
         invoice_ids = [inv.id for inv in response.context['invoices']]
@@ -444,7 +446,7 @@ class InvoiceTests(TestCase):
         self.assertNotIn(paid_inv.id, invoice_ids)
 
     def test_payment_create_redirects_to_invoice_list(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(
             reverse('payment_create'),
             {
@@ -479,7 +481,7 @@ class InvoiceDefaultCardTests(TestCase):
             user=self.user, bank=self.secondary_bank, name='Cartao Secundario',
             credit_limit=Decimal('500.00'), closing_day=20, due_day=10,
         )
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
     def test_invoice_list_defaults_to_main_bank_card(self):
         response = self.client.get(reverse('invoice_list'))
@@ -538,7 +540,7 @@ class PaymentPaidToggleTests(TestCase):
         )
 
     def test_mark_paid_sets_paid_true(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id}))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['success'], True)
@@ -548,7 +550,7 @@ class PaymentPaidToggleTests(TestCase):
     def test_mark_unpaid_sets_paid_false(self):
         self.payment.paid = True
         self.payment.save(update_fields=['paid'])
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         response = self.client.post(reverse('payment_mark_unpaid', kwargs={'pk': self.payment.id}))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['success'], True)
@@ -556,7 +558,7 @@ class PaymentPaidToggleTests(TestCase):
         self.assertFalse(self.payment.paid)
 
     def test_toggle_round_trip_paid_then_unpaid(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id}))
         self.payment.refresh_from_db()
         self.assertTrue(self.payment.paid)
@@ -565,7 +567,7 @@ class PaymentPaidToggleTests(TestCase):
         self.assertFalse(self.payment.paid)
 
     def test_mark_paid_is_user_scoped(self):
-        self.client.force_login(self.other_user)
+        login_with_mfa(self.client, self.other_user)
         response = self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id}))
         self.assertEqual(response.status_code, 404)
         self.payment.refresh_from_db()
@@ -589,7 +591,7 @@ class PaymentPaidToggleTests(TestCase):
 
     def test_mark_paid_returns_reduced_invoice_and_restored_credit(self):
         self._second_payment()
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
         data = self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id})).json()
 
@@ -602,7 +604,7 @@ class PaymentPaidToggleTests(TestCase):
 
     def test_mark_unpaid_restores_invoice_and_consumes_credit(self):
         self._second_payment()
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
         self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id}))
 
         data = self.client.post(reverse('payment_mark_unpaid', kwargs={'pk': self.payment.id})).json()
@@ -613,7 +615,7 @@ class PaymentPaidToggleTests(TestCase):
         self.assertEqual(data['credit']['available'], '900.00')
 
     def test_paying_last_item_marks_invoice_paid(self):
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
         data = self.client.post(reverse('payment_mark_paid', kwargs={'pk': self.payment.id})).json()
 
@@ -626,7 +628,7 @@ class PaymentPaidToggleTests(TestCase):
         other = self._second_payment()
         other.paid = True
         other.save(update_fields=['paid'])
-        self.client.force_login(self.user)
+        login_with_mfa(self.client, self.user)
 
         response = self.client.get(reverse('invoice_list'), {'card': self.card.id})
 

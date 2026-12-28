@@ -11,6 +11,8 @@ from outflows.models import Outflow
 
 from .models import Bank
 
+from accounts.testing import login_with_mfa
+
 
 class BankBalanceReconciliationTests(TestCase):
     def setUp(self):
@@ -165,7 +167,7 @@ class BankSetMainViewTests(TestCase):
         self.url = reverse('bank_set_main', args=[self.bank.pk])
 
     def test_set_main_requires_post(self):
-        self.client.login(username='bank-view-user', password='pass123')
+        login_with_mfa(self.client, self.user)
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 405)
@@ -176,7 +178,7 @@ class BankSetMainViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
 
     def test_set_main_marks_bank_as_principal(self):
-        self.client.login(username='bank-view-user', password='pass123')
+        login_with_mfa(self.client, self.user)
         response = self.client.post(self.url)
 
         self.assertEqual(response.status_code, 302)
@@ -184,7 +186,7 @@ class BankSetMainViewTests(TestCase):
         self.assertTrue(self.bank.is_main)
 
     def test_set_main_cannot_affect_bank_of_other_user(self):
-        self.client.login(username='bank-view-user', password='pass123')
+        login_with_mfa(self.client, self.user)
         url_outro = reverse('bank_set_main', args=[self.other_user_bank.pk])
         response = self.client.post(url_outro)
 
