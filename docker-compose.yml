@@ -121,6 +121,9 @@ services:
     build: .
     entrypoint: ["./entrypoint-celery.sh"]
     command: ["celery", "-A", "app", "beat", "-l", "info"]
+    # O beat não é servidor web: desliga o healthcheck herdado da imagem (/ready/ na 8000).
+    healthcheck:
+      disable: true
     env_file: .env
     environment:
       - DJANGO_ENV=dev

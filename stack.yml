@@ -273,6 +273,10 @@ services:
       - gaw_finance_internal
       - gaw_finance_egress
     stop_grace_period: 30s
+    # O beat não é servidor web: desliga o healthcheck herdado da imagem (que testa
+    # /ready/ na porta 8000). Sem isso o Swarm o marca "unhealthy" e o reinicia em loop.
+    healthcheck:
+      disable: true
     deploy:
       replicas: 1
       resources:
