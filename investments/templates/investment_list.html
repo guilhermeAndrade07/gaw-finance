@@ -67,38 +67,30 @@
   </div>
 </div>
 
-<div class="row mb-3 mt-2">
-  <div class="col-lg-8">
-    <form method="get" action="{% url 'investment_list' %}" class="row g-2">
-      <div class="col-md-5">
-        <input type="text" class="form-control" name="name" placeholder="Nome do investimento" value="{{ request.GET.name }}">
-      </div>
-      <div class="col-md-4">
-        <select class="form-select" name="asset_type">
-          <option value="">Todos os tipos</option>
-          {% for value, label in asset_types %}
-            <option value="{{ value }}" {% if request.GET.asset_type == value %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-md-3 d-flex gap-2">
-        <button type="submit" class="btn btn-primary w-100">
-          <i data-lucide="search" class="font-16"></i>
-        </button>
-        <a href="{% url 'investment_list' %}" class="btn btn-light w-100">Limpar</a>
-      </div>
-    </form>
-  </div>
-  <div class="col-lg-4 text-lg-end mt-2 mt-lg-0">
-    <div class="d-flex gap-2 justify-content-lg-end">
-      <a href="{% url 'investment_movement_create' %}" class="btn btn-info">
+<div class="list-toolbar-wrap">
+  <form method="get" action="{% url 'investment_list' %}" class="list-toolbar">
+    {% include 'components/_list_search.html' with name='name' label='Buscar investimento' value=request.GET.name %}
+    <div class="list-toolbar-filters">
+      <select class="form-select" name="asset_type" aria-label="Tipo">
+        <option value="">Todos os tipos</option>
+        {% for value, label in asset_types %}
+          <option value="{{ value }}" {% if request.GET.asset_type == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">
+        <iconify-icon icon="mdi:filter" class="me-1"></iconify-icon> Filtrar
+      </button>
+      <a href="{% url 'investment_list' %}" class="btn btn-light">Limpar</a>
+    </div>
+    <div class="list-toolbar-actions">
+      <a href="{% url 'investment_movement_create' %}" class="btn btn-light">
         <i data-lucide="arrow-left-right" class="font-16 me-1"></i> Nova Movimentação
       </a>
-      <a href="{% url 'investment_create' %}" class="btn btn-success">
+      <a href="{% url 'investment_create' %}" class="btn btn-primary">
         <i data-lucide="plus" class="font-16 me-1"></i> Novo Investimento
       </a>
     </div>
-  </div>
+  </form>
 </div>
 
 {% for group in grouped_assets %}

@@ -81,37 +81,6 @@
   font-style: normal;
 }
 
-.signature-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.signature-filter {
-  display: flex;
-  align-items: center;
-  flex: 0 1 520px;
-  width: 100%;
-  max-width: 520px;
-  min-width: 0;
-  gap: 0.5rem;
-}
-
-.signature-filter .app-search {
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-}
-
-.signature-filter .input-group {
-  flex-wrap: nowrap;
-}
-
-.signature-filter .input-group-append {
-  display: flex;
-}
-
-.signature-filter .input-group .btn.btn-icon,
 .list-search .input-group .btn.btn-icon {
   display: inline-flex;
   align-items: center;
@@ -127,7 +96,6 @@
   z-index: 2;
 }
 
-.signature-filter .input-group .btn.btn-icon svg,
 .list-search .input-group .btn.btn-icon svg {
   display: block;
   width: 16px;
@@ -175,130 +143,6 @@
   border-radius: 0;
 }
 
-.signature-clear,
-.signature-create {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.signature-active-summary {
-  flex: 0 0 auto;
-  margin: 0 0 0 auto;
-  text-align: right;
-  line-height: 1.2;
-}
-
-.signature-active-summary .signature-active-value {
-  color: #ffffff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-}
-
-.signature-active-summary .signature-active-label,
-.signature-active-summary .signature-active-period {
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-}
-
-@media (max-width: 991.98px) {
-  .signature-toolbar {
-    align-items: stretch;
-    flex-wrap: wrap;
-  }
-
-  .signature-filter {
-    flex-basis: 100%;
-    max-width: 100%;
-  }
-
-  .signature-active-summary {
-    margin-left: auto;
-    text-align: right;
-  }
-}
-
-@media (max-width: 767.98px) {
-  .signature-toolbar {
-    flex-direction: column;
-  }
-
-  .signature-filter {
-    width: 100%;
-  }
-
-  .signature-create {
-    align-self: flex-start;
-  }
-
-  .signature-active-summary {
-    margin-left: 0;
-    text-align: left;
-    width: 100%;
-  }
-}
-
-.inflow-actions,
-.outflow-actions {
-  align-items: center;
-}
-
-.inflow-actions .btn,
-.outflow-inline-actions .btn {
-  white-space: nowrap;
-}
-
-.outflow-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.outflow-inline-actions {
-  flex-wrap: wrap;
-  row-gap: 0.5rem;
-}
-
-.outflow-transfer {
-  white-space: nowrap;
-}
-
-/* Base: em telas < lg a linha de ações sai da direita e vira fila própria */
-@media (max-width: 991.98px) {
-  .outflow-actions {
-    justify-content: flex-start;
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .outflow-inline-actions {
-    width: 100%;
-  }
-
-  .outflow-transfer {
-    width: 100%;
-  }
-}
-
-@media (max-width: 767.98px) {
-  .signature-toolbar {
-    flex-direction: column;
-  }
-
-  .signature-filter {
-    width: 100%;
-  }
-
-  .signature-create {
-    align-self: flex-start;
-  }
-
-  .signature-active-summary {
-    margin-left: 0;
-    text-align: left;
-    width: 100%;
-  }
-}
-
 /* Sidebar fixa em todos os modos: o tema usa position:absolute no modo
    condensed (menu de ícones), o que faz ela rolar junto com a página. */
 html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu {
@@ -335,27 +179,6 @@ html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu {
   .metrics-row > * {
     flex: 0 0 auto;
     width: 20%;
-  }
-}
-
-@media (max-width: 767.98px) {
-  .inflow-actions {
-    flex-wrap: wrap;
-    row-gap: 0.5rem;
-  }
-
-  .outflow-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .outflow-inline-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .outflow-transfer {
-    width: 100%;
   }
 }
 

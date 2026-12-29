@@ -1,50 +1,35 @@
 {% extends "base.html" %}
 
-{% block title %}GAW Finance - Cartoes{% endblock %}
+{% block title %}GAW Finance - Cartões{% endblock %}
 
 {% block content %}
 
 <div class="card page-title-box rounded-0">
   <div class="d-flex align-items-sm-center flex-sm-row flex-column gap-2">
     <div class="flex-grow-1">
-      <h4 class="font-18 fw-semibold mb-0">Cartoes</h4>
+      <h4 class="font-18 fw-semibold mb-0">Cartões</h4>
     </div>
     <div class="text-end">
       <ol class="breadcrumb m-0 py-0">
         <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">GAW Finance</a></li>
-        <li class="breadcrumb-item active">Cartoes</li>
+        <li class="breadcrumb-item active">Cartões</li>
       </ol>
     </div>
   </div>
 </div>
 
-<div class="row mt-3 mb-2">
-  <div class="col-sm-6">
-    <form method="get" action="{% url 'credit_card_list' %}">
-      <div class="app-search list-search">
-        <div class="app-search-box">
-          <div class="input-group">
-            <input type="text" class="form-control" name="name" placeholder="Buscar cartão..." value="{{ request.GET.name }}">
-            <div class="input-group-append">
-              <button class="btn btn-icon" type="submit">
-                <i data-lucide="search" class="font-16"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </form>
-  </div>
-  <div class="col-sm-6 text-sm-end">
-    <div class="d-flex gap-2 justify-content-sm-end">
+<div class="list-toolbar-wrap">
+  <form method="get" action="{% url 'credit_card_list' %}" class="list-toolbar">
+    {% include 'components/_list_search.html' with name='name' label='Buscar cartão' value=request.GET.name %}
+    <div class="list-toolbar-actions">
       <a href="{% url 'payment_list' %}" class="btn btn-light">
         <iconify-icon icon="mdi:arrow-left" class="me-1"></iconify-icon> Compras
       </a>
-      <a href="{% url 'credit_card_create' %}" class="btn btn-success">
+      <a href="{% url 'credit_card_create' %}" class="btn btn-primary">
         <i data-lucide="plus" class="font-16 me-1"></i> Novo Cartão
       </a>
     </div>
-  </div>
+  </form>
 </div>
 
 <div class="card">
