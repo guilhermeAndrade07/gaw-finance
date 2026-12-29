@@ -1,13 +1,14 @@
 <div class="sidenav-menu">
-  <a href="{% url 'dashboard' %}" class="logo">
+  <a href="{% url 'dashboard' %}" class="logo" aria-label="GAW Finance, ir para o Dashboard">
     <span class="logo-lg">
-      <span class="brand-text fw-bold fs-4">
-        <iconify-icon icon="mdi:bank" class="me-1"></iconify-icon>GAW Finance
+      <span class="brand-lockup">
+        <span class="brand-mark"><iconify-icon icon="mdi:bank"></iconify-icon></span>
+        <span class="brand-text">GAW Finance</span>
       </span>
     </span>
     <span class="logo-sm">
-      <span class="brand-text fw-bold fs-5">
-        <iconify-icon icon="mdi:bank"></iconify-icon>
+      <span class="brand-lockup">
+        <span class="brand-mark"><iconify-icon icon="mdi:bank"></iconify-icon></span>
       </span>
     </span>
   </a>
@@ -15,36 +16,29 @@
   <button class="button-close-fullsidebar"><i class="ti ti-x align-middle"></i></button>
   <div data-simplebar="">
     <ul class="side-nav">
-      <li class="side-nav-title">Navegação</li>
       <li class="side-nav-item">
         <a href="{% url 'dashboard' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="bar-chart-2"></i></span>
+          <span class="menu-icon"><i data-lucide="layout-dashboard"></i></span>
           <span class="menu-text">Dashboard</span>
         </a>
       </li>
-      <li class="side-nav-title">Financeiro</li>
+      <li class="side-nav-item">
+        <a href="{% url 'assistant_home' %}" class="side-nav-link">
+          <span class="menu-icon"><i data-lucide="bot"></i></span>
+          <span class="menu-text">Assistente de IA</span>
+        </a>
+      </li>
+      <li class="side-nav-title">Movimentações</li>
       <li class="side-nav-item">
         <a href="{% url 'inflow_list' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="arrow-down-left"></i></span>
+          <span class="menu-icon"><i data-lucide="banknote-arrow-down"></i></span>
           <span class="menu-text">Entradas</span>
         </a>
       </li>
       <li class="side-nav-item">
         <a href="{% url 'outflow_list' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="arrow-up-right"></i></span>
+          <span class="menu-icon"><i data-lucide="banknote-arrow-up"></i></span>
           <span class="menu-text">Saídas</span>
-        </a>
-      </li>
-      <li class="side-nav-item">
-        <a href="{% url 'investment_list' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="trending-up"></i></span>
-          <span class="menu-text">Investimentos</span>
-        </a>
-      </li>
-      <li class="side-nav-item">
-        <a href="{% url 'signature_list' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="calendar-check"></i></span>
-          <span class="menu-text">Assinaturas</span>
         </a>
       </li>
       <li class="side-nav-item">
@@ -54,11 +48,12 @@
         </a>
       </li>
       <li class="side-nav-item">
-        <a href="{% url 'report_list' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="file-text"></i></span>
-          <span class="menu-text">Relatórios</span>
+        <a href="{% url 'signature_list' %}" class="side-nav-link">
+          <span class="menu-icon"><i data-lucide="repeat"></i></span>
+          <span class="menu-text">Assinaturas</span>
         </a>
       </li>
+      <li class="side-nav-title">Planejamento</li>
       <li class="side-nav-item">
         <a href="{% url 'goal_dashboard' %}" class="side-nav-link">
           <span class="menu-icon"><i data-lucide="target"></i></span>
@@ -66,12 +61,24 @@
         </a>
       </li>
       <li class="side-nav-item">
-        <a href="{% url 'assistant_home' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="bot"></i></span>
-          <span class="menu-text">Assistente de IA</span>
+        <a href="{% url 'investment_list' %}" class="side-nav-link">
+          <span class="menu-icon"><i data-lucide="trending-up"></i></span>
+          <span class="menu-text">Investimentos</span>
+        </a>
+      </li>
+      <li class="side-nav-item">
+        <a href="{% url 'report_list' %}" class="side-nav-link">
+          <span class="menu-icon"><i data-lucide="file-chart-column"></i></span>
+          <span class="menu-text">Relatórios</span>
         </a>
       </li>
       <li class="side-nav-title">Configurações</li>
+      <li class="side-nav-item">
+        <a href="{% url 'bank_list' %}" class="side-nav-link">
+          <span class="menu-icon"><i data-lucide="landmark"></i></span>
+          <span class="menu-text">Bancos</span>
+        </a>
+      </li>
       <li class="side-nav-item">
         <a href="{% url 'category_list' %}" class="side-nav-link">
           <span class="menu-icon"><i data-lucide="tags"></i></span>
@@ -80,14 +87,8 @@
       </li>
       <li class="side-nav-item">
         <a href="{% url 'goal_list' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="list"></i></span>
+          <span class="menu-icon"><i data-lucide="list-checks"></i></span>
           <span class="menu-text">Gerenciar Metas</span>
-        </a>
-      </li>
-      <li class="side-nav-item">
-        <a href="{% url 'bank_list' %}" class="side-nav-link">
-          <span class="menu-icon"><i data-lucide="landmark"></i></span>
-          <span class="menu-text">Bancos</span>
         </a>
       </li>
     </ul>

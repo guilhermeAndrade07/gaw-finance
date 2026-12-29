@@ -274,6 +274,49 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6 {
   border-right: 1px solid var(--ad-hairline) !important;
 }
 
+/* Logo do menu lateral: selo verde + nome, alinhado com os itens do menu.
+   Cantata One só tem peso 400; negrito aqui seria simulado pelo navegador. */
+.sidenav-menu .logo { padding: 0 11px; text-align: left; }
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: var(--bs-topbar-height);
+  line-height: 1;
+}
+
+.brand-mark {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #5cdd49;
+  color: #0f3d08;
+  font-size: 20px;
+}
+
+.sidenav-menu .brand-lockup .brand-text {
+  color: var(--ad-ink);
+  font-size: 1.25rem;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.sidenav-menu .logo-sm .brand-lockup { justify-content: center; }
+
+/* No celular, o X de fechar vai para a borda para não encostar no nome */
+.sidenav-menu .button-close-fullsidebar { right: 8px; }
+
+.sidenav-menu .logo:focus-visible {
+  outline: 2px solid var(--ad-primary) !important;
+  outline-offset: -4px;
+  border-radius: 14px;
+}
+
 .munu-text, .menu-text,
 .sidenav-menu .menu-text,
 .sidenav-menu .side-nav-title { font-family: var(--bs-body-font-family); }
@@ -352,14 +395,93 @@ html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-
   }
 }
 
-/* "Navegação", "Financeiro"...: eyebrow Apple (antes: Cantata One) */
-.side-nav-title {
-  font-family: var(--bs-body-font-family);
-  font-size: 0.66rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+/* ============================================================
+   Itens do menu lateral — blocos arredondados.
+   O centro do ícone (28px) coincide com o do selo da marca.
+   ============================================================ */
+.sidenav-menu { --bs-menu-item-color: #5c5c61; }
+:root[data-bs-theme=dark] .sidenav-menu { --bs-menu-item-color: #a9a9ae; }
+
+.sidenav-menu .side-nav { padding: 4px 0 12px; }
+
+.sidenav-menu .side-nav .side-nav-title {
+  padding: 14px 19px 6px;
   color: var(--ad-muted);
+  font-family: var(--bs-body-font-family);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sidenav-menu .side-nav .side-nav-item .side-nav-link {
+  gap: 12px;
+  min-height: 38px;
+  margin: 0 10px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.sidenav-menu .side-nav .side-nav-link .menu-icon { display: flex; }
+.sidenav-menu .side-nav .side-nav-item .side-nav-link .menu-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.75;
+}
+
+.sidenav-menu .side-nav > .side-nav-item > .side-nav-link:hover { background: var(--ad-parchment); }
+:root[data-bs-theme=dark] .sidenav-menu .side-nav > .side-nav-item > .side-nav-link:hover { background: var(--ad-divider); }
+
+.sidenav-menu .side-nav > .side-nav-item > .side-nav-link.active,
+.sidenav-menu .side-nav > .side-nav-item > .side-nav-link.active:hover {
+  background: var(--bs-menu-item-active-bg);
+  color: var(--ad-ink);
+  font-weight: 600;
+}
+.sidenav-menu .side-nav .side-nav-link.active .menu-icon { color: #1f7a12; }
+:root[data-bs-theme=dark] .sidenav-menu .side-nav .side-nav-link.active .menu-icon { color: var(--ad-primary); }
+
+.sidenav-menu .side-nav .side-nav-link:focus-visible {
+  outline: 2px solid var(--ad-primary) !important;
+  outline-offset: -2px;
+}
+
+/* Recolhido: ícones em blocos de 44×38px; o título de cada grupo vira um fio */
+html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-nav .side-nav-title {
+  display: block;
+  height: 1px;
+  margin: 8px 22px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ad-hairline);
+  font-size: 0;
+}
+
+html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-nav > .side-nav-item > .side-nav-link,
+html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-nav > .side-nav-item:hover > .side-nav-link {
+  justify-content: center;
+  height: 38px;
+  margin: 0 13px;
+  padding: 0;
+  border-radius: 10px;
+}
+html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-nav > .side-nav-item:hover > .side-nav-link { background: var(--ad-parchment); }
+:root[data-bs-theme=dark][data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-nav > .side-nav-item:hover > .side-nav-link { background: var(--ad-divider); }
+html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-nav > .side-nav-item.active:hover > .side-nav-link.active { background: var(--bs-menu-item-active-bg); }
+
+/* Nome que aparece ao passar o mouse no menu recolhido */
+html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-nav > .side-nav-item:hover > .side-nav-link .menu-text {
+  top: 50%;
+  height: 32px;
+  margin-top: -16px;
+  margin-left: 18px;
+  padding: 0 12px;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  color: var(--ad-ink);
 }
 
 /* ============================================================
@@ -484,31 +606,116 @@ html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-
 /* ============================================================
    Chip de conta (topbar) e menus flutuantes
    ============================================================ */
-.nav-user .topbar-link {
-  padding: 3px 8px;
+/* Seletores com .app-topbar .topbar-menu .topbar-item vencem o .topbar-link do Adminox */
+.app-topbar .topbar-menu .topbar-item .topbar-icon-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  transition: background-color .15s ease, color .15s ease;
+}
+.topbar-icon-btn svg { width: 20px; height: 20px; }
+
+.app-topbar .topbar-menu .topbar-item .account-chip {
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px 0 4px;
+  border: 1px solid var(--ad-hairline);
   border-radius: 9999px;
-  color: var(--ad-ink);
-  -webkit-transition: background-color .15s ease, transform .06s ease;
-  transition: background-color .15s ease, transform .06s ease;
-}
-
-.nav-user .topbar-link:hover { background: var(--ad-parchment); }
-.nav-user .topbar-link:active { transform: scale(0.97); }
-
-:root[data-bs-theme=dark] .nav-user .topbar-link:hover {
   background: var(--ad-canvas);
+  color: var(--ad-ink);
+  transition: background-color .15s ease, border-color .15s ease;
 }
 
-.nav-user .avatar-sm {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+.app-topbar .topbar-menu .topbar-item .topbar-icon-btn:hover { background: var(--ad-hairline); color: var(--ad-ink); }
+.app-topbar .topbar-menu .topbar-item .account-chip:hover,
+.app-topbar .topbar-menu .topbar-item .account-chip:focus,
+.app-topbar .topbar-menu .topbar-item .account-chip.show { color: var(--ad-ink); border-color: var(--ad-muted); }
+
+.account-avatar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #d9f5d4;
+  color: #1f6b14;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+}
+:root[data-bs-theme=dark] .account-avatar {
+  background: rgba(92, 221, 73, 0.18);
+  color: var(--ad-primary);
 }
 
-.nav-user .avatar-title {
-  font-family: var(--bs-body-font-family);
-  letter-spacing: 0;
+.app-topbar .topbar-menu .topbar-item .account-chip:focus-visible,
+.app-topbar .topbar-menu .topbar-item .topbar-icon-btn:focus-visible {
+  outline: 2px solid var(--ad-primary) !important; /* o Adminox zera o outline com !important */
+  outline-offset: 2px;
 }
+
+.account-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.account-chevron {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: var(--ad-muted);
+  transition: transform .15s ease;
+}
+.account-chip.show .account-chevron { transform: rotate(180deg); }
+
+/* No celular sobra só o avatar: o chip vira um círculo */
+@media (max-width: 991.98px) {
+  .app-topbar .topbar-menu .topbar-item .account-chip { width: 40px; padding: 0; }
+}
+
+.account-menu {
+  --bs-dropdown-bg: var(--ad-canvas);
+  width: 260px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+}
+
+.account-menu-header { display: flex; flex-direction: column; padding: 8px 10px; }
+.account-menu-name,
+.account-menu-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu-name { color: var(--ad-ink); font-size: 0.875rem; font-weight: 600; }
+.account-menu-email { color: var(--ad-muted); font-size: 0.8125rem; }
+
+.account-menu .dropdown-divider { margin: 6px 10px; }
+
+.account-menu .dropdown-item,
+.dropdown-menu.account-menu > form .dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 9px 10px;
+  border-radius: 0.6rem;
+  color: var(--ad-ink);
+  font-size: 0.875rem;
+}
+.account-menu .dropdown-item svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--ad-muted); }
+.account-menu .dropdown-item:hover,
+.account-menu .dropdown-item:focus { background: var(--ad-parchment); }
+:root[data-bs-theme=dark] .account-menu .dropdown-item:hover,
+:root[data-bs-theme=dark] .account-menu .dropdown-item:focus { background: var(--ad-hairline); }
+
+.dropdown-menu.account-menu > form .account-logout,
+.account-menu .account-logout svg { color: #c62f3b; }
+:root[data-bs-theme=dark] .dropdown-menu.account-menu > form .account-logout,
+:root[data-bs-theme=dark] .account-menu .account-logout svg { color: #ff8a92; }
 
 /* Itens do menu: blocos flutuantes com hover recuo, estilo Apple */
 .dropdown-item {
@@ -566,4 +773,5 @@ html[data-sidenav-size=condensed]:not([data-layout=topnav]) .sidenav-menu .side-
 
 @media (prefers-reduced-motion: reduce) {
   .btn:active { transform: none; }
+  .account-chevron { transition: none; }
 }

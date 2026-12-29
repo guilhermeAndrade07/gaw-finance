@@ -19,55 +19,47 @@
     </div>
     <div class="d-flex align-items-center gap-1">
       <div class="topbar-item">
-        <button class="topbar-link" id="light-dark-mode" type="button">
-          <i data-lucide="moon" class="font-22 light-mode"></i>
-          <i data-lucide="sun" class="font-22 dark-mode"></i>
+        <button class="topbar-link topbar-icon-btn" id="light-dark-mode" type="button" aria-label="Alternar entre tema claro e escuro">
+          <i data-lucide="moon" class="light-mode"></i>
+          <i data-lucide="sun" class="dark-mode"></i>
         </button>
       </div>
+      {% with display_name=user.first_name|default:user.username %}
       <div class="topbar-item nav-user">
         <div class="dropdown">
-          <a class="topbar-link dropdown-toggle drop-arrow-none px-0" data-bs-toggle="dropdown" type="button" aria-label="Menu da conta">
-            <span class="avatar avatar-sm">
-              <span class="avatar-title bg-primary rounded-circle font-14 fw-semibold">{{ user.first_name|default:user.username|upper|slice:":1" }}</span>
-            </span>
-            <span class="d-lg-flex flex-column gap-1 d-none">
-              <span class="my-0 font-13 fw-medium">{{ user.first_name|default:user.username }}</span>
-            </span>
-            <i data-lucide="chevron-down" class="font-16 ms-1 d-none d-lg-inline"></i>
-          </a>
-          <div class="dropdown-menu dropdown-menu-end">
-            <div class="dropdown-header noti-title py-2">
-              <div class="d-flex align-items-center gap-2 py-1">
-                <span class="avatar avatar-sm">
-                  <span class="avatar-title bg-primary rounded-circle font-14 fw-semibold">{{ user.first_name|default:user.username|upper|slice:":1" }}</span>
-                </span>
-                <span class="d-flex flex-column lh-sm text-body">
-                  <span class="text-overflow fw-semibold">{{ user.first_name|default:user.username }}</span>
-                  {% if user.email %}<span class="text-overflow font-12 text-muted">{{ user.email }}</span>{% endif %}
-                </span>
-              </div>
+          <button class="topbar-link account-chip" data-bs-toggle="dropdown" data-bs-offset="0,10" type="button" aria-expanded="false" aria-label="Menu da conta de {{ display_name }}">
+            <span class="account-avatar" aria-hidden="true">{{ display_name|slice:":1"|upper }}</span>
+            <span class="account-name d-none d-lg-block">{{ display_name }}</span>
+            <i data-lucide="chevron-down" class="account-chevron d-none d-lg-block"></i>
+          </button>
+          <div class="dropdown-menu dropdown-menu-end account-menu">
+            <div class="account-menu-header">
+              <span class="account-menu-name">{{ display_name }}</span>
+              {% if user.email %}<span class="account-menu-email" title="{{ user.email }}">{{ user.email }}</span>{% endif %}
             </div>
+            <div class="dropdown-divider"></div>
             <a href="{% url 'account_list' %}" class="dropdown-item">
-              <iconify-icon icon="mdi:account" class="me-1 font-17 align-middle"></iconify-icon>
-              <span class="align-middle">Minha Conta</span>
+              <i data-lucide="user-round"></i>
+              <span>Minha Conta</span>
             </a>
             {% if user.is_staff %}
             <a href="{% url 'admin:index' %}" class="dropdown-item">
-              <iconify-icon icon="mdi:shield-account" class="me-1 font-17 align-middle"></iconify-icon>
-              <span class="align-middle">Painel administrativo</span>
+              <i data-lucide="shield-check"></i>
+              <span>Painel administrativo</span>
             </a>
             {% endif %}
             <div class="dropdown-divider"></div>
             <form action="{% url 'logout' %}" method="post" id="logout-form">
               {% csrf_token %}
-              <button type="submit" class="dropdown-item fw-semibold text-danger border-0 bg-transparent w-100 text-start">
-                <iconify-icon icon="mdi:logout" class="me-1 font-17 align-middle"></iconify-icon>
-                <span class="align-middle">Sair</span>
+              <button type="submit" class="dropdown-item account-logout">
+                <i data-lucide="log-out"></i>
+                <span>Sair</span>
               </button>
             </form>
           </div>
         </div>
       </div>
+      {% endwith %}
     </div>
   </div>
 </header>
