@@ -406,15 +406,15 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 CELERY_BEAT_SCHEDULE = {
     'close-past-invoices': {
-        'task': 'app.close_past_invoices',
+        'task': 'app.tasks.close_past_invoices',
         'schedule': timedelta(hours=1),
     },
     'generate-signature-charges': {
-        'task': 'app.generate_signature_charges',
+        'task': 'app.tasks.generate_signature_charges',
         'schedule': timedelta(hours=1),
     },
     'prune-audit-events': {
-        'task': 'auditing.prune_audit_events',
+        'task': 'auditing.tasks.prune_audit_events',
         'schedule': timedelta(days=1),
     },
 }
