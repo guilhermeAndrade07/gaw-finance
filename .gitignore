@@ -12,6 +12,10 @@ evals
 .entrypoint.sh
 staticfiles/
 backups/
-traefik/acme.json
 
 site/
+
+# Produção (só existem na VPS)
+secrets/
+.image.env
+.deploy.lock

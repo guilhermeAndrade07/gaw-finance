@@ -45,9 +45,10 @@ echo "=== Migrations ==="
 "$PYTHON" manage.py makemigrations --check --dry-run
 
 echo "=== Shell syntax ==="
-bash -n entrypoint.sh entrypoint-celery.sh entrypoint-release.sh entrypoint-mcp.sh \
-    scripts/load_runtime_env.sh scripts/deploy.sh \
-    scripts/backup.sh scripts/restore.sh
+# Um por vez: "bash -n a b" só confere o primeiro arquivo.
+for script in entrypoint*.sh scripts/*.sh; do
+    bash -n "$script"
+done
 
 echo "=== Test suite ==="
 "$PYTHON" manage.py test

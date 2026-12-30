@@ -26,9 +26,9 @@ O GAW Finance ajuda a organizar:
 | Cache/Result Backend | Redis |
 | Mensageria | RabbitMQ |
 | Tasks Assincronas | Celery (worker + beat) |
-| Reverse Proxy | Traefik v3 |
+| Reverse Proxy | nginx |
 | Static Files | WhiteNoise |
 | PDF | ReportLab + PyPDF |
-| Deploy | Docker Swarm |
+| Deploy | Docker Compose |
 | CI/CD | GitHub Actions |
 | Documentacao | MKDocs + Mermaid |

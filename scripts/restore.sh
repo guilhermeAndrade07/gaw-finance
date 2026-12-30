@@ -5,7 +5,7 @@ umask 077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 ENV_FILE="${PROJECT_DIR}/.env.prod"
-STACK_NAME="gaw_finance"
+COMPOSE_PROJECT="gaw_finance"
 DRY_RUN=true
 
 if [ "$#" -lt 1 ]; then
@@ -68,7 +68,9 @@ if [ "$DRY_RUN" = true ]; then
     exit 0
 fi
 
-DB_CONTAINER="$(docker ps -qf "name=${STACK_NAME}_db" | head -n 1)"
+DB_CONTAINER="$(docker ps -q \
+    --filter "label=com.docker.compose.project=${COMPOSE_PROJECT}" \
+    --filter "label=com.docker.compose.service=db" | head -n 1)"
 if [ -z "$DB_CONTAINER" ]; then
     echo "ERROR: No running database container found."
     exit 1

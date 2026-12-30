@@ -12,9 +12,13 @@ media
 requirements_dv.txt
 README.md
 .github
-traefik
-stack.yml
 docker-compose.yml
 backups
 docs
 mkdocs.yml
+staticfiles
+secrets
+compose.prod.yml
+deploy
+.image.env
+.deploy.lock

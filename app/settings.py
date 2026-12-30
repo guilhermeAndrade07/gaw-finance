@@ -247,7 +247,7 @@ REST_FRAMEWORK = {
 
 
 # Proxies cujo X-Forwarded-For é confiável (ver app/client_ip.py). Em produção, a
-# Cloudflare; manter igual a forwardedHeaders.trustedIPs em traefik/traefik.yml.
+# Cloudflare; manter igual aos set_real_ip_from em deploy/nginx/.
 TRUSTED_PROXY_NETWORKS = env.list(
     'TRUSTED_PROXY_NETWORKS',
     default=CLOUDFLARE_NETWORKS if ENVIRONMENT == 'prd' else [],
@@ -296,10 +296,13 @@ STORAGES = {
 
 
 # Trust X-Forwarded-Proto from reverse proxy when not in debug mode.
-# Prevents redirect loops behind Traefik in production (DEBUG=False).
+# Prevents redirect loops behind nginx in production (DEBUG=False).
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-    SECURE_REDIRECT_EXEMPT = [r'^/health/$', r'^/ready/$']
+
+# O healthcheck do container chama estas rotas por HTTP, sem passar pelo nginx.
+# Sem a barra inicial: o SecurityMiddleware compara o caminho sem ela.
+SECURE_REDIRECT_EXEMPT = [r'^health/$', r'^ready/$']
 
 # Strict transport security and secure cookies only in real production.
 if ENVIRONMENT == 'prd':

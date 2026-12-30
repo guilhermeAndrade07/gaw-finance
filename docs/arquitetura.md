@@ -4,50 +4,36 @@
 
 ```mermaid
 graph TB
-    Internet[Internet / Cloudflare]
-    Internet --> Traefik
+    Internet[Internet / Cloudflare] --> Nginx[nginx da VPS<br/>TLS, limite do MCP]
 
-    subgraph "Docker Swarm Stack"
-        subgraph "traefik_public (external)"
-            Traefik[Traefik v3<br/>TLS Termination<br/>Let's Encrypt DNS-01]
-        end
-
-        subgraph "gaw_finance_internal (internal: true)"
-            App[Django App<br/>Gunicorn x2 replicas]
-            DB[(PostgreSQL 16)]
-            Redis[(Redis 7)]
-            RabbitMQ[(RabbitMQ 4)]
-            CeleryWorker[Celery Worker]
-            CeleryBeat[Celery Beat]
-        end
-
-        subgraph "gaw_finance_egress (overlay)"
-            CeleryWorker2[Celery Worker<br/>acesso a APIs externas]
-            CeleryBeat2[Celery Beat<br/>acesso a APIs externas]
-        end
-
-        Traefik -->|HTTP interno| App
-        App --> DB
-        App --> Redis
-        App --> RabbitMQ
-        CeleryWorker --> DB
-        CeleryWorker --> Redis
-        CeleryWorker --> RabbitMQ
-        CeleryBeat --> DB
-        CeleryBeat --> Redis
-        CeleryBeat --> RabbitMQ
+    subgraph "Docker Compose (gaw_finance)"
+        App[Django App<br/>Gunicorn]
+        MCP[Servidor MCP<br/>Uvicorn]
+        CeleryWorker[Celery Worker]
+        CeleryBeat[Celery Beat]
+        DB[(PostgreSQL 16)]
+        Redis[(Redis 7)]
+        RabbitMQ[(RabbitMQ 4)]
     end
+
+    Nginx -->|127.0.0.1:8010| App
+    Nginx -->|127.0.0.1:8011| MCP
+    App --> DB
+    App --> Redis
+    App --> RabbitMQ
+    MCP --> DB
+    CeleryWorker --> DB
+    CeleryWorker --> RabbitMQ
+    CeleryBeat --> DB
+    CeleryBeat --> RabbitMQ
 ```
 
 ## Topologia de Redes
 
-O stack usa tres redes overlay com isolamento granular:
-
 | Rede | Tipo | Servicos | Proposito |
 |---|---|---|---|
-| `traefik_public` | external | traefik, app | Trafego HTTP externo |
-| `gaw_finance_internal` | internal: true | app, db, redis, rabbitmq, celery_worker, celery_beat | Comunicacao entre servicos backend, sem acesso a internet |
-| `gaw_finance_egress` | overlay (sem internal) | celery_worker, celery_beat | Acesso a internet para APIs externas, sem exposicao HTTP |
+| `internal` | sem internet | todos | Banco, Redis e RabbitMQ so falam com o proprio sistema |
+| `edge` | bridge | app, mcp, celery_worker, celery_beat | Portas em `127.0.0.1` para o nginx e saida para a internet |
 
 ## Fluxo de Uma Requisicao
 
@@ -55,18 +41,18 @@ O stack usa tres redes overlay com isolamento granular:
 sequenceDiagram
     participant U as Usuario
     participant CF as Cloudflare
-    participant T as Traefik
+    participant T as nginx
     participant A as Django App
     participant DB as PostgreSQL
     participant R as Redis
 
     U->>CF: HTTPS Request
-    CF->>T: HTTP com X-Forwarded-Proto: https
-    T->>A: HTTP interno (load balance)
+    CF->>T: HTTPS
+    T->>A: HTTP em 127.0.0.1
     A->>DB: Query
     A->>R: Cache lookup
     A->>T: Response
-    T->>CF: HTTP Response
+    T->>CF: HTTPS Response
     CF->>U: HTTPS Response
 ```
 

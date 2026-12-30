@@ -1,4 +1,4 @@
-"""IP real do cliente atrás de Cloudflare → Traefik.
+"""IP real do cliente atrás de Cloudflare → nginx.
 
 O ``X-Forwarded-For`` é uma lista em que cada proxy acrescenta, **à direita**, o IP
 de quem falou com ele. Os itens da esquerda vêm do próprio cliente e podem ser
@@ -9,9 +9,9 @@ a um proxy de confiança (``TRUSTED_PROXY_NETWORKS``, em produção as faixas da
 Cloudflare). Sem ``X-Forwarded-For`` (acesso direto, desenvolvimento) vale o
 ``REMOTE_ADDR``.
 
-O Traefik só preserva o ``X-Forwarded-For`` que chega dos IPs da Cloudflare
-(``forwardedHeaders.trustedIPs`` em ``traefik/traefik.yml``); de qualquer outra
-origem ele descarta o cabeçalho recebido. Mantenha as duas listas iguais.
+O nginx (``deploy/nginx/``) descarta o ``X-Forwarded-For`` recebido e envia só o IP
+real: o do ``CF-Connecting-IP`` se a conexão veio da Cloudflare, ou o da própria
+conexão. Mantenha a lista abaixo igual aos ``set_real_ip_from`` de lá.
 """
 import ipaddress
 from functools import lru_cache

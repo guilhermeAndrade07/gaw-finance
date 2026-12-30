@@ -30,7 +30,7 @@ GAW Finance e um sistema de gestao financeira pessoal desenvolvido com Django. A
 - Gunicorn
 - WhiteNoise
 - Docker e Docker Compose (dev)
-- Docker Swarm + Traefik (producao)
+- Docker Compose + nginx (producao)
 
 ## Estrutura do projeto
 
@@ -45,7 +45,7 @@ GAW Finance e um sistema de gestao financeira pessoal desenvolvido com Django. A
 - `payment`: cartoes de credito e compras parceladas.
 - `signatures`: assinaturas recorrentes.
 - `investments`: ativos de investimento e movimentacoes.
-- `traefik/`: configuracao do Traefik (static config).
+- `deploy/nginx/`: site do nginx da VPS.
 - `scripts/`: scripts de deploy e backup.
 
 ## Configuracao local
@@ -106,59 +106,23 @@ docker compose up -d --build
 
 A aplicacao estara disponivel em `http://localhost:8000/`.
 
-## Deploy em producao (Docker Swarm + Traefik)
+## Deploy em producao
 
-### Pre-requisitos na VPS
-
-1. **Docker Swarm ativo:**
-   ```bash
-   docker swarm init
-   ```
-
-2. **Rede overlay publica do Traefik:**
-   ```bash
-   docker network create --driver overlay traefik_public
-   ```
-
-3. **Docker Secrets:**
-   ```bash
-    echo -n 'sua-secret-key' | docker secret create gaw_secret_key -
-    echo -n 'senha-postgres' | docker secret create gaw_db_password -
-    echo -n 'senha-rabbitmq' | docker secret create gaw_rabbitmq_password -
-    echo -n 'token-cloudflare' | docker secret create CLOUDFLARE_DNS_API_TOKEN -
-   ```
-
-4. **Arquivo `.env.prod`** na raiz do projeto com dominio, email ACME, credenciais do GHCR, etc. (ver `.env.example`).
-
-### Deploy
+Docker Compose (`compose.prod.yml`) atras do nginx da VPS. Passo a passo em [docs/deploy.md](docs/deploy.md).
 
 ```bash
-bash scripts/deploy.sh
+bash scripts/deploy.sh --image-tag <sha-do-commit>
 ```
-
-Redeploy sem rebuild (apenas configuracao):
-
-```bash
-bash scripts/deploy.sh --skip-build
-```
-
-### Backup
-
-```bash
-bash scripts/backup.sh
-```
-
-Os backups sao salvos em `backups/` com rotacao automatica (7 dias por padrao).
 
 ## CI/CD
 
 O workflow do GitHub Actions (`.github/workflows/deploy.yml`) faz:
 
-1. **Lint & Test** — flake8 + testes em todo PR/push para `main`.
-2. **Build & Push** — constroi a imagem Docker e publica no GHCR (`ghcr.io/guilhermeandrade07/gaw-finance:latest`).
-3. **Deploy** — SSH para a VPS e executa `scripts/deploy.sh --skip-build`.
+1. **Release Gate** — auditoria de dependencias, flake8, checks e testes em todo PR/push para `main`.
+2. **Build & Push** — publica a imagem em `ghcr.io/guilhermeandrade07/gaw-finance:<sha>`.
+3. **Deploy** — desligado; o deploy e manual por enquanto.
 
-### Secrets necessarias no GitHub
+### Secrets do GitHub (so para o deploy automatico)
 
 - `SSH_HOST` — IP da VPS.
 - `SSH_USER` — usuario SSH.

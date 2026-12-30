@@ -1,24 +1,26 @@
 #!/bin/bash
-set -euo pipefail
+# Publica uma versão na VPS (Docker Compose atrás do nginx).
+#   bash scripts/deploy.sh --image-tag <commit-sha> [--local-only]
+# --local-only: não testa o endereço público (primeira instalação, antes do nginx).
+# -E: sem isso o "trap ... ERR" (rollback) não dispara dentro de funções.
+set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-ENV_FILE="${PROJECT_DIR}/.env.prod"
-STACK_FILE="${PROJECT_DIR}/stack.yml"
-STACK_NAME="gaw_finance"
-RELEASE_SERVICE="${STACK_NAME}_release"
 GHCR_IMAGE="ghcr.io/guilhermeandrade07/gaw-finance"
 IMAGE_TAG="${GAW_IMAGE_TAG:-}"
+LOCAL_ONLY=false
+IMAGE_ENV="${PROJECT_DIR}/.image.env"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --image-tag)
-            if [ -z "${2:-}" ]; then
-                echo "ERROR: --image-tag requires a value."
-                exit 1
-            fi
-            IMAGE_TAG="$2"
+            IMAGE_TAG="${2:?ERROR: --image-tag requires a value.}"
             shift 2
+            ;;
+        --local-only)
+            LOCAL_ONLY=true
+            shift
             ;;
         *)
             echo "ERROR: Unknown argument: $1"
@@ -27,310 +29,156 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-parse_env() {
-    local env_file="$1"
-    if [ ! -f "$env_file" ]; then
-        echo "ERROR: $env_file not found."
-        exit 1
-    fi
-    set -a
-    while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in
-            ''|'#'*) continue ;;
-        esac
-        key="${line%%=*}"
-        value="${line#*=}"
-        value="${value#\"}"; value="${value%\"}"
-        value="${value#\'}"; value="${value%\'}"
-        export "$key=$value"
-    done < "$env_file"
-    set +a
+cd "$PROJECT_DIR"
+
+compose() {
+    bash "${SCRIPT_DIR}/compose.sh" "$@"
 }
 
-wait_for_release() {
-    local service="$1"
-    local timeout="$2"
-    local waited=0
-    local state=""
-
-    while [ "$waited" -lt "$timeout" ]; do
-        state="$(docker service ps "$service" --format '{{.CurrentState}}' 2>/dev/null | head -n 1 || true)"
-
-        if [[ "$state" == Complete* ]]; then
-            return 0
-        fi
-
-        if [[ "$state" == Failed* || "$state" == Rejected* ]]; then
-            return 1
-        fi
-
-        sleep 5
-        waited=$((waited + 5))
-    done
-
-    return 1
-}
-
-wait_for_service() {
-    local service="$1"
-    local expected="$2"
-    local timeout="$3"
-    local waited=0
-    local replicas=""
-
-    while [ "$waited" -lt "$timeout" ]; do
-        replicas="$(docker service ls --filter "name=${service}" --format '{{.Replicas}}' | head -n 1 || true)"
-
-        if [ "$replicas" = "${expected}/${expected}" ]; then
-            return 0
-        fi
-
-        sleep 5
-        waited=$((waited + 5))
-    done
-
-    return 1
-}
-
-rollback_app() {
-    local previous_image="${1:-}"
-    local service
-
-    echo "ERROR: Deployment validation failed. Rolling back application."
-
-    # app e mcp usam a mesma imagem; o mcp pode não existir ainda (primeiro deploy).
-    for service in "${STACK_NAME}_app" "${STACK_NAME}_mcp"; do
-        if ! docker service inspect "$service" >/dev/null 2>&1; then
-            continue
-        fi
-        if [ -n "$previous_image" ]; then
-            docker service update --detach --image "$previous_image" "$service" || true
-        else
-            docker service rollback --detach "$service" || true
-        fi
-    done
+env_value() {
+    sed -n "s/^$1=//p" .env.prod | tail -n 1 | tr -d "\"'\r"
 }
 
 http_status() {
     curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$@" || true
 }
 
-echo "=== Loading .env.prod ==="
-parse_env "$ENV_FILE"
+# Um deploy por vez.
+exec 9> "${PROJECT_DIR}/.deploy.lock"
+if ! flock -n 9; then
+    echo "ERROR: Another deploy is running."
+    exit 1
+fi
 
 echo "=== Validating deployment preconditions ==="
-
-if [ -z "$IMAGE_TAG" ]; then
-    echo "ERROR: GAW_IMAGE_TAG is required. Example: export GAW_IMAGE_TAG=<commit-sha>"
+if ! [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ERROR: --image-tag must be the full commit SHA (40 characters)."
     exit 1
 fi
 
-if [ "$IMAGE_TAG" = "latest" ] || [ "$IMAGE_TAG" = "main" ]; then
-    echo "ERROR: Mutable image tags are not allowed."
+if [ ! -f .env.prod ]; then
+    echo "ERROR: .env.prod not found."
     exit 1
 fi
 
-if ! docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null | grep -q 'active'; then
-    echo "ERROR: Docker Swarm is not active."
-    exit 1
-fi
+DOMAIN="$(env_value DOMAIN)"
+POSTGRES_USER="$(env_value POSTGRES_USER)"
+POSTGRES_DB="$(env_value POSTGRES_DB)"
+APP_PORT="$(env_value APP_PORT)"
+MCP_PORT="$(env_value MCP_PORT)"
+API_V1_ENABLED="$(env_value API_V1_ENABLED)"
+APP_PORT="${APP_PORT:-8010}"
+MCP_PORT="${MCP_PORT:-8011}"
 
-for secret in gaw_secret_key gaw_db_password gaw_rabbitmq_password CLOUDFLARE_DNS_API_TOKEN; do
-    if ! docker secret inspect "$secret" >/dev/null 2>&1; then
-        echo "ERROR: Docker secret '$secret' not found."
+for var in DOMAIN POSTGRES_USER POSTGRES_DB; do
+    if [ -z "${!var}" ]; then
+        echo "ERROR: $var is not set in .env.prod."
         exit 1
     fi
 done
 
-if ! docker network inspect traefik_public >/dev/null 2>&1; then
-    echo "ERROR: Network 'traefik_public' not found."
-    exit 1
-fi
-
-if ! docker network inspect gaw_finance_internal >/dev/null 2>&1; then
-    docker network create --driver overlay --internal gaw_finance_internal
-fi
-
-if ! docker network inspect gaw_finance_egress >/dev/null 2>&1; then
-    docker network create --driver overlay gaw_finance_egress
-fi
-
-if [ "${DJANGO_ENV:-}" != "prd" ]; then
-    echo "ERROR: DJANGO_ENV must be prd in production."
-    exit 1
-fi
-
-if [ "${DEBUG:-}" = "True" ] || [ "${DEBUG:-}" = "true" ]; then
-    echo "ERROR: DEBUG must be False in production."
-    exit 1
-fi
-
-if [ -z "${ALLOWED_HOSTS:-}" ] || echo "${ALLOWED_HOSTS}" | grep -q '\*'; then
-    echo "ERROR: ALLOWED_HOSTS must be defined without wildcards."
-    exit 1
-fi
-
-if [ -z "${CSRF_TRUSTED_ORIGINS:-}" ] || echo "${CSRF_TRUSTED_ORIGINS}" | grep -q '\*'; then
-    echo "ERROR: CSRF_TRUSTED_ORIGINS must contain exact origins without wildcards."
-    exit 1
-fi
-
-if [ -z "${DOMAIN:-}" ] || [ "${DOMAIN}" = "yourdomain.com" ]; then
-    echo "ERROR: DOMAIN must be configured with the real production domain."
-    exit 1
-fi
-
-for var in DOMAIN ACME_EMAIL POSTGRES_DB POSTGRES_USER GHCR_USER GHCR_TOKEN; do
-    if [ -z "${!var:-}" ]; then
-        echo "ERROR: $var is not set in .env.prod"
+for secret in gaw_secret_key gaw_db_password gaw_rabbitmq_password gaw_rabbitmq.conf; do
+    if [ ! -s "secrets/${secret}" ]; then
+        echo "ERROR: secrets/${secret} not found. Run: bash scripts/init_secrets.sh"
         exit 1
     fi
 done
 
-# O assistente de IA (OAuth + MCP) usa https://${DOMAIN} como URL pública.
-if ! echo ",${ALLOWED_HOSTS}," | grep -q ",${DOMAIN},"; then
-    echo "ERROR: ALLOWED_HOSTS must include DOMAIN (${DOMAIN})."
-    exit 1
+IMAGE="${GHCR_IMAGE}:${IMAGE_TAG}"
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    echo "Image already present: $IMAGE"
+else
+    docker pull "$IMAGE"
 fi
 
-if ! echo ",${CSRF_TRUSTED_ORIGINS}," | grep -q ",https://${DOMAIN},"; then
-    echo "ERROR: CSRF_TRUSTED_ORIGINS must include https://${DOMAIN}."
-    exit 1
+PREVIOUS_ENV=""
+if [ -f "$IMAGE_ENV" ]; then
+    PREVIOUS_ENV="$(cat "$IMAGE_ENV")"
 fi
 
-GAW_PUBLIC_URL="https://${DOMAIN}"
-MCP_RESOURCE_URL="${GAW_PUBLIC_URL}/mcp"
-export GAW_PUBLIC_URL MCP_RESOURCE_URL
+APP_SERVICES=(app mcp celery_worker celery_beat)
 
-APP_IMAGE="${GHCR_IMAGE}:${IMAGE_TAG}"
-export APP_IMAGE
+# O celery_beat não tem healthcheck e o --wait do Compose falha com ele; por isso
+# sobe à parte, e só conferimos que continua rodando.
+start_app() {
+    compose up -d --wait --wait-timeout 240 app mcp celery_worker
+    compose up -d celery_beat
+    sleep 5
+    [ -n "$(compose ps -q --status running celery_beat)" ]
+}
 
-echo "All preconditions OK."
-echo "Application image: ${APP_IMAGE}"
-
-echo "=== Logging in to GHCR ==="
-echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
-
-echo "=== Pulling immutable application image ==="
-docker pull "$APP_IMAGE"
-
-PREVIOUS_IMAGE="$(docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "${STACK_NAME}_app" 2>/dev/null || true)"
-
-echo "=== Creating pre-release backup ==="
-bash "${SCRIPT_DIR}/backup.sh"
-
-echo "=== Preparing volume ownership ==="
-docker run --rm --user 0:0 \
-    -v gaw_finance_static_data:/gaw-finance/staticfiles \
-    -v gaw_finance_media_data:/gaw-finance/media \
-    "$APP_IMAGE" \
-    sh -c "chown -R gaw:gaw /gaw-finance/staticfiles /gaw-finance/media"
-
-echo "=== Running one-off release job ==="
-docker service rm "$RELEASE_SERVICE" >/dev/null 2>&1 || true
-
-docker service create \
-    --name "$RELEASE_SERVICE" \
-    --restart-condition none \
-    --network gaw_finance_internal \
-    --secret gaw_secret_key \
-    --secret gaw_db_password \
-    --secret gaw_rabbitmq_password \
-    --env DJANGO_ENV="${DJANGO_ENV}" \
-    --env DEBUG="${DEBUG}" \
-    --env ALLOWED_HOSTS="${ALLOWED_HOSTS}" \
-    --env CSRF_TRUSTED_ORIGINS="${CSRF_TRUSTED_ORIGINS}" \
-    --env POSTGRES_DB="${POSTGRES_DB}" \
-    --env POSTGRES_USER="${POSTGRES_USER}" \
-    --env POSTGRES_HOST=db \
-    --env POSTGRES_PORT=5432 \
-    --env RABBITMQ_USER=gaw_app \
-    --env RABBITMQ_HOST=rabbitmq \
-    --env CELERY_RESULT_BACKEND=redis://redis:6379/1 \
-    --env REDIS_URL=redis://redis:6379/0 \
-    --env GAW_PUBLIC_URL="${GAW_PUBLIC_URL}" \
-    --env MCP_RESOURCE_URL="${MCP_RESOURCE_URL}" \
-    --env MCP_ALLOWED_HOSTS="${DOMAIN}" \
-    --env MCP_ALLOWED_ORIGINS="${GAW_PUBLIC_URL}" \
-    --mount type=volume,source=gaw_finance_static_data,target=/gaw-finance/staticfiles \
-    --with-registry-auth \
-    --entrypoint ./entrypoint-release.sh \
-    "$APP_IMAGE"
-
-if ! wait_for_release "$RELEASE_SERVICE" 300; then
-    docker service logs --tail 200 "$RELEASE_SERVICE" || true
-    docker service rm "$RELEASE_SERVICE" >/dev/null 2>&1 || true
-    echo "ERROR: Release job failed."
+# Volta para a versão anterior. As migrações não são desfeitas; o backup feito
+# antes delas está em backups/.
+rollback() {
+    # Falha dentro de $(...): deixa o rollback para o processo principal.
+    [ "$BASH_SUBSHELL" -eq 0 ] || exit 1
+    trap - ERR
+    echo "ERROR: Deploy failed. Recent logs:"
+    compose logs --tail 60 "${APP_SERVICES[@]}" || true
+    if [ -n "$PREVIOUS_ENV" ]; then
+        printf '%s\n' "$PREVIOUS_ENV" > "$IMAGE_ENV"
+        echo "=== Rolling back to ${PREVIOUS_ENV#GAW_IMAGE=} ==="
+        start_app || echo "ERROR: Rollback did not converge. Check: bash scripts/compose.sh ps"
+    else
+        echo "No previous version to roll back to."
+    fi
     exit 1
+}
+
+printf 'GAW_IMAGE=%s\n' "$IMAGE" > "$IMAGE_ENV"
+trap rollback ERR
+
+echo "=== Starting database, cache and queue ==="
+compose up -d --wait --wait-timeout 240 db redis rabbitmq
+
+HAS_SCHEMA="$(compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+    "SELECT to_regclass('public.django_migrations') IS NOT NULL")"
+if [ "$HAS_SCHEMA" = "f" ]; then
+    echo "=== First installation: empty database, no backup needed ==="
+else
+    bash "${SCRIPT_DIR}/backup.sh"
 fi
 
-docker service logs --tail 100 "$RELEASE_SERVICE"
-docker service rm "$RELEASE_SERVICE" >/dev/null 2>&1 || true
+echo "=== Running migrations and collectstatic ==="
+compose run --rm -T release
 
-echo "=== Deploying application stack ==="
-docker stack deploy -c "$STACK_FILE" --with-registry-auth "$STACK_NAME"
+echo "=== Starting application ==="
+start_app
 
-echo "=== Waiting for service convergence ==="
-if ! wait_for_service "${STACK_NAME}_app" 2 300; then
-    rollback_app "$PREVIOUS_IMAGE"
-    exit 1
+smoke_fail() {
+    echo "ERROR: Smoke test failed: $1"
+    rollback
+}
+
+# $1 = endereço do app, $2 = endereço do mcp, demais = opções extras do curl.
+smoke_tests() {
+    local app="$1" mcp="$2"
+    shift 2
+    [ "$(http_status "$@" "$app/ready/")" = "200" ] || smoke_fail "/ready/ on $app"
+    [ "$(http_status "$@" "$app/login/")" = "200" ] || smoke_fail "/login/ on $app"
+    # Assistente de IA: no ar, protegido e anunciando o domínio certo.
+    [ "$(http_status "$@" -X POST -H 'Content-Type: application/json' -d '{}' "$mcp/mcp")" = "401" ] \
+        || smoke_fail "/mcp without token should be 401 on $mcp"
+    curl -fsS --max-time 15 "$@" "$mcp/.well-known/oauth-protected-resource/mcp" \
+        | grep -q "\"https://${DOMAIN}/mcp\"" || smoke_fail "MCP metadata on $mcp"
+    curl -fsS --max-time 15 "$@" "$app/.well-known/oauth-authorization-server" \
+        | grep -q "\"https://${DOMAIN}\"" || smoke_fail "OAuth metadata on $app"
+    # API JWT: login sem MFA, tem que estar desligada salvo pedido explícito.
+    if [ "${API_V1_ENABLED:-false}" != "true" ]; then
+        [ "$(http_status "$@" -X POST -H 'Content-Type: application/json' -d '{}' "$app/api/v1/authentication/token/")" = "404" ] \
+            || smoke_fail "JWT API should be 404 on $app"
+    fi
+}
+
+echo "=== Smoke tests (local) ==="
+smoke_tests "http://127.0.0.1:${APP_PORT}" "http://127.0.0.1:${MCP_PORT}" \
+    -H "Host: ${DOMAIN}" -H 'X-Forwarded-Proto: https'
+
+if [ "$LOCAL_ONLY" = false ]; then
+    echo "=== Smoke tests (https://${DOMAIN}) ==="
+    smoke_tests "https://${DOMAIN}" "https://${DOMAIN}"
 fi
 
-if ! wait_for_service "${STACK_NAME}_mcp" 2 300; then
-    rollback_app "$PREVIOUS_IMAGE"
-    exit 1
-fi
-
-if ! wait_for_service "${STACK_NAME}_celery_worker" 1 180; then
-    rollback_app "$PREVIOUS_IMAGE"
-    exit 1
-fi
-
-if ! wait_for_service "${STACK_NAME}_celery_beat" 1 120; then
-    rollback_app "$PREVIOUS_IMAGE"
-    exit 1
-fi
-
-echo "=== Running smoke tests ==="
-if ! curl -fsS --max-time 15 "https://${DOMAIN}/ready/" >/dev/null; then
-    rollback_app "$PREVIOUS_IMAGE"
-    echo "ERROR: Readiness smoke test failed."
-    exit 1
-fi
-
-if ! curl -fsS --max-time 15 "https://${DOMAIN}/login/" >/dev/null; then
-    rollback_app "$PREVIOUS_IMAGE"
-    echo "ERROR: Login smoke test failed."
-    exit 1
-fi
-
-# Assistente de IA: MCP no ar e protegido, descoberta OAuth apontando para o domínio certo.
-if [ "$(http_status -X POST -H 'Content-Type: application/json' -d '{}' "${MCP_RESOURCE_URL}")" != "401" ]; then
-    rollback_app "$PREVIOUS_IMAGE"
-    echo "ERROR: MCP smoke test failed (expected 401 without token at ${MCP_RESOURCE_URL})."
-    exit 1
-fi
-
-if ! curl -fsS --max-time 15 "https://${DOMAIN}/.well-known/oauth-protected-resource/mcp" | grep -q "\"${MCP_RESOURCE_URL}\""; then
-    rollback_app "$PREVIOUS_IMAGE"
-    echo "ERROR: MCP protected resource metadata smoke test failed."
-    exit 1
-fi
-
-if ! curl -fsS --max-time 15 "https://${DOMAIN}/.well-known/oauth-authorization-server" | grep -q "\"${GAW_PUBLIC_URL}\""; then
-    rollback_app "$PREVIOUS_IMAGE"
-    echo "ERROR: OAuth authorization server metadata smoke test failed."
-    exit 1
-fi
-
-# API JWT (/api/v1/*): login sem MFA, tem que estar desligada salvo pedido explícito.
-if [ "${API_V1_ENABLED:-false}" != "true" ] \
-    && [ "$(http_status -X POST -H 'Content-Type: application/json' -d '{}' "https://${DOMAIN}/api/v1/authentication/token/")" != "404" ]; then
-    rollback_app "$PREVIOUS_IMAGE"
-    echo "ERROR: JWT API smoke test failed (expected 404 at /api/v1/authentication/token/)."
-    exit 1
-fi
-
-echo "=== Deploy complete ==="
-echo "Image: ${APP_IMAGE}"
-echo "Check status with: docker stack services $STACK_NAME"
+trap - ERR
+echo "=== Deploy complete: ${IMAGE} ==="
+compose ps

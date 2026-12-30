@@ -1,0 +1,211 @@
+# Produção: Docker Compose atrás do nginx da VPS (deploy/nginx/).
+# As portas do app e do mcp só escutam em 127.0.0.1; quem atende a internet é o nginx.
+# Use sempre pelo scripts/compose.sh, que carrega o .env.prod e a versão instalada.
+name: gaw_finance
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app: &app
+  image: ${GAW_IMAGE:?defina GAW_IMAGE (scripts/deploy.sh faz isso)}
+  restart: unless-stopped
+  stop_grace_period: 30s
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  pids_limit: 512
+  environment:
+    DJANGO_ENV: prd
+    DEBUG: "False"
+    API_V1_ENABLED: ${API_V1_ENABLED:-false}
+    ALLOWED_HOSTS: ${DOMAIN:?defina DOMAIN no .env.prod},localhost,127.0.0.1
+    CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+    POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env.prod}
+    POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env.prod}
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+    RABBITMQ_USER: gaw_app
+    RABBITMQ_HOST: rabbitmq
+    CELERY_RESULT_BACKEND: redis://redis:6379/1
+    REDIS_URL: redis://redis:6379/0
+    GAW_PUBLIC_URL: https://${DOMAIN}
+    MCP_RESOURCE_URL: https://${DOMAIN}/mcp
+    MCP_ALLOWED_HOSTS: ${DOMAIN}
+    MCP_ALLOWED_ORIGINS: https://${DOMAIN}
+  secrets:
+    - gaw_secret_key
+    - gaw_db_password
+    - gaw_rabbitmq_password
+  networks:
+    - internal
+    - edge
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  app:
+    <<: *app
+    ports:
+      - "127.0.0.1:${APP_PORT:-8010}:8000"
+    volumes:
+      - media_data:/gaw-finance/media
+      - static_data:/gaw-finance/staticfiles
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready/', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
+      start_interval: 3s
+    cpus: 1.0
+    mem_limit: 768m
+
+  mcp:
+    <<: *app
+    entrypoint: ["./entrypoint-mcp.sh"]
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8011}:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
+      start_interval: 3s
+    cpus: 0.5
+    mem_limit: 384m
+
+  celery_worker:
+    <<: *app
+    entrypoint: ["./entrypoint-celery.sh"]
+    command: ["celery", "-A", "app", "worker", "--loglevel=info", "--concurrency=2"]
+    healthcheck:
+      # As senhas só entram no ambiente pelo load_runtime_env.sh; o healthcheck precisa dele.
+      test: ["CMD-SHELL", ". ./scripts/load_runtime_env.sh && celery -A app inspect ping --destination celery@$$HOSTNAME --timeout 10"]
+      interval: 60s
+      timeout: 25s
+      retries: 3
+      start_period: 90s
+      start_interval: 10s
+    cpus: 0.5
+    mem_limit: 512m
+
+  celery_beat:
+    <<: *app
+    entrypoint: ["./entrypoint-celery.sh"]
+    command: ["celery", "-A", "app", "beat", "--loglevel=info"]
+    # O beat não é servidor web: desliga o healthcheck herdado da imagem (/ready/ na 8000).
+    healthcheck:
+      disable: true
+    cpus: 0.25
+    mem_limit: 256m
+
+  # Migrações e arquivos estáticos; o scripts/deploy.sh roda a cada versão.
+  release:
+    <<: *app
+    profiles: ["release"]
+    restart: "no"
+    entrypoint: ["./entrypoint-release.sh"]
+    volumes:
+      - static_data:/gaw-finance/staticfiles
+    healthcheck:
+      disable: true
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD_FILE: /run/secrets/gaw_db_password
+    secrets:
+      - gaw_db_password
+    networks:
+      - internal
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    cpus: 1.0
+    mem_limit: 1g
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks:
+      - internal
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    cpus: 0.25
+    mem_limit: 256m
+
+  rabbitmq:
+    image: rabbitmq:4
+    restart: unless-stopped
+    # O nome do nó (e a pasta de dados) depende do hostname; tem que ser fixo.
+    hostname: rabbitmq
+    stop_grace_period: 60s
+    logging: *logging
+    networks:
+      - internal
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-custom.conf:ro
+    # O RabbitMQ 4 não aceita mais RABBITMQ_DEFAULT_PASS_FILE: usuário e senha vêm
+    # deste arquivo de configuração, gerado pelo scripts/init_secrets.sh.
+    secrets:
+      - source: gaw_rabbitmq_conf
+        target: /etc/rabbitmq/conf.d/90-credentials.conf
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 20s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+    cpus: 0.5
+    mem_limit: 512m
+
+networks:
+  # Banco, Redis e RabbitMQ: sem acesso à internet.
+  internal:
+    internal: true
+  edge:
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  media_data:
+  static_data:
+
+secrets:
+  gaw_secret_key:
+    file: ./secrets/gaw_secret_key
+  gaw_db_password:
+    file: ./secrets/gaw_db_password
+  gaw_rabbitmq_password:
+    file: ./secrets/gaw_rabbitmq_password
+  gaw_rabbitmq_conf:
+    file: ./secrets/gaw_rabbitmq.conf

@@ -58,7 +58,7 @@ Traefik
 
 ### Variáveis de ambiente
 
-Em produção são derivadas de `DOMAIN` (`.env.prod`) pelo `stack.yml` e pelo `deploy.sh`; não precisam ser
+Em produção são derivadas de `DOMAIN` (`.env.prod`) pelo `compose.prod.yml`; não precisam ser
 definidas à mão.
 
 | Variável | Produção | Desenvolvimento (padrão) |
@@ -262,6 +262,9 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
   (conteúdo conferido na área de transferência), abas, modal e desconexão pelo clique, sem erros no console.
 
 ## Resultado da etapa 5
+
+> Registro da época. Na etapa 6 o Swarm e o Traefik foram trocados por Docker Compose atrás do nginx
+> da VPS (ver `deploy.md`); o domínio antigo não existe mais no DNS e ficou sem redirecionamento.
 
 ### O que foi feito
 

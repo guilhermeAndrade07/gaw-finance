@@ -7,7 +7,14 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 ENV_FILE="${PROJECT_DIR}/.env.prod"
 BACKUP_DIR="${BACKUP_DIR:-${PROJECT_DIR}/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
-STACK_NAME="gaw_finance"
+COMPOSE_PROJECT="gaw_finance"
+
+service_container() {
+    docker ps -q \
+        --filter "label=com.docker.compose.project=${COMPOSE_PROJECT}" \
+        --filter "label=com.docker.compose.service=$1" \
+        --filter "label=com.docker.compose.oneoff=False" | head -n 1
+}
 
 parse_env() {
     local env_file="$1"
@@ -40,8 +47,8 @@ MANIFEST_FILE="${BACKUP_PATH}/MANIFEST.sha256"
 mkdir -p "$BACKUP_PATH"
 chmod 0700 "$BACKUP_DIR" "$BACKUP_PATH"
 
-echo "=== Creating pre-release backup ==="
-DB_CONTAINER="$(docker ps -qf "name=${STACK_NAME}_db" | head -n 1)"
+echo "=== Creating backup ==="
+DB_CONTAINER="$(service_container db)"
 if [ -z "$DB_CONTAINER" ]; then
     echo "ERROR: No running database container found."
     exit 1
@@ -55,12 +62,12 @@ fi
 
 echo "Database backup: $DB_FILE"
 
-APP_CONTAINER="$(docker ps -qf "name=${STACK_NAME}_app" | head -n 1)"
+APP_CONTAINER="$(service_container app)"
 if [ -n "$APP_CONTAINER" ]; then
     if ! docker cp "${APP_CONTAINER}:/gaw-finance/media" "${BACKUP_PATH}/media"; then
         echo "WARNING: Media copy failed."
     else
-        tar -C "$BACKUP_PATH" -czf "$MEDIA_ARCHIVE" "media_${TIMESTAMP}"
+        tar -C "$BACKUP_PATH" -czf "$MEDIA_ARCHIVE" media
         rm -rf "${BACKUP_PATH}/media"
         echo "Media backup: $MEDIA_ARCHIVE"
     fi
@@ -76,7 +83,7 @@ if [ -f "$MEDIA_ARCHIVE" ]; then
     chmod 0600 "$MEDIA_ARCHIVE"
 fi
 
-if ! sha256sum -c "$MANIFEST_FILE" > /dev/null 2>&1; then
+if ! (cd "$BACKUP_PATH" && sha256sum -c "$MANIFEST_FILE") > /dev/null 2>&1; then
     echo "ERROR: Backup checksum validation failed."
     exit 1
 fi
@@ -86,7 +93,7 @@ printf 'timestamp=%s\ndatabase=%s\nmanifest=%s\n' \
 chmod 0600 "${BACKUP_PATH}/backup.info"
 
 echo "=== Rotating backups older than ${RETENTION_DAYS} days ==="
-find "$BACKUP_DIR" -maxdepth 1 -type d -mtime "+${RETENTION_DAYS}" -exec rm -rf {} \;
+find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*_*' -mtime "+${RETENTION_DAYS}" -exec rm -rf {} \;
 
 echo "Backup complete: $BACKUP_PATH"
 echo "Checksum manifest: $MANIFEST_FILE"

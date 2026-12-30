@@ -66,11 +66,11 @@ jobs:
             ghcr.io/guilhermeandrade07/gaw-finance:${{ github.sha }}
 
   deploy:
-    name: Deploy to VPS (Swarm)
+    name: Deploy to VPS
     needs: build
     runs-on: ubuntu-latest
-    # Desativado temporariamente: a VPS ainda não está configurada.
-    # Para reativar, remova o "false &&" da condição abaixo.
+    # Desligado: por enquanto o deploy é manual (docs/deploy.md).
+    # Para automatizar, cadastre os secrets SSH_* e remova o "false &&" abaixo.
     if: false && github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
@@ -84,8 +84,8 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          source: 'scripts,stack.yml,traefik,entrypoint.sh,entrypoint-celery.sh,entrypoint-release.sh,entrypoint-mcp.sh'
-          target: '/home/${{ secrets.SSH_USER }}/gaw-finance'
+          source: 'scripts,compose.prod.yml,rabbitmq,deploy'
+          target: '/srv/gaw_finance'
           overwrite: true
 
       - name: Deploy via SSH
@@ -96,5 +96,5 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             export GAW_IMAGE_TAG="${{ github.sha }}"
-            cd ~/gaw-finance
+            cd /srv/gaw_finance
             bash scripts/deploy.sh

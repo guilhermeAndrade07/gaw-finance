@@ -137,12 +137,12 @@ gaw-finance/
 ├── investments/      # Investimentos
 ├── reports/          # Relatorios PDF
 ├── auditing/         # Registros de auditoria
-├── traefik/          # Config do Traefik
+├── deploy/nginx/     # Site do nginx da VPS
 ├── scripts/          # deploy.sh, backup.sh
 ├── docs/             # Documentacao MKDocs
 ├── Dockerfile
 ├── docker-compose.yml
-├── stack.yml         # Docker Swarm
+├── compose.prod.yml  # Producao
 ├── entrypoint.sh     # App entrypoint
 ├── entrypoint-celery.sh  # Celery entrypoint
 ├── gunicorn.conf.py
