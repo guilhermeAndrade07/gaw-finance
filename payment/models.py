@@ -53,6 +53,14 @@ class Invoice(models.Model):
     closing_date = models.DateField()
     due_date = models.DateField()
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=OPEN)
+    # Saída gerada ao pagar a fatura; desfazer o pagamento a exclui.
+    outflow = models.OneToOneField(
+        'outflows.Outflow',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

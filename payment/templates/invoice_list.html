@@ -18,6 +18,8 @@
   </div>
 </div>
 
+{% include '_invoice_messages.html' %}
+
 <div class="row mt-3">
   <div class="col-xl-4 col-sm-6">
     <div class="card">
@@ -30,7 +32,7 @@
             <p class="m-0 text-uppercase fw-medium text-truncate">
               {% if show_hidden %}Faturas Pagas{% else %}Faturas em Aberto{% endif %}
             </p>
-            <h3 id="payment-total" class="fw-medium my-2" data-total="{% if show_hidden %}{{ total_paid|default_if_none:'0' }}{% else %}{{ total_open|add:total_closed|default_if_none:'0' }}{% endif %}" data-showing-hidden="{% if show_hidden %}true{% else %}false{% endif %}">R$ {% if show_hidden %}{{ total_paid|floatformat:"2g" }}{% else %}{{ total_open|add:total_closed|floatformat:"2g" }}{% endif %}</h3>
+            <h3 id="payment-total" class="fw-medium my-2" data-total="{% if show_hidden %}{{ total_paid|stringformat:".2f" }}{% else %}{{ total_open|add:total_closed|stringformat:".2f" }}{% endif %}" data-showing-hidden="{% if show_hidden %}true{% else %}false{% endif %}">R$ {% if show_hidden %}{{ total_paid|floatformat:"2g" }}{% else %}{{ total_open|add:total_closed|floatformat:"2g" }}{% endif %}</h3>
           </div>
         </div>
       </div>
@@ -45,7 +47,7 @@
           </div>
           <div class="wigdet-two-content media-body text-end text-truncate">
             <p class="m-0 text-uppercase fw-medium text-truncate">Saldo Utilizado</p>
-            <h3 id="credit-used" class="fw-medium my-2" data-total="{{ credit_used|default_if_none:'0' }}">R$ {{ credit_used|floatformat:"2g" }}</h3>
+            <h3 id="credit-used" class="fw-medium my-2" data-total="{{ credit_used|stringformat:".2f" }}">R$ {{ credit_used|floatformat:"2g" }}</h3>
           </div>
         </div>
       </div>
@@ -60,7 +62,7 @@
           </div>
           <div class="wigdet-two-content media-body text-end text-truncate">
             <p class="m-0 text-uppercase fw-medium text-truncate">Saldo Disponível</p>
-            <h3 id="credit-available" class="fw-medium my-2" data-total="{{ credit_available|default_if_none:'0' }}">R$ {{ credit_available|floatformat:"2g" }}</h3>
+            <h3 id="credit-available" class="fw-medium my-2" data-total="{{ credit_available|stringformat:".2f" }}">R$ {{ credit_available|floatformat:"2g" }}</h3>
           </div>
         </div>
       </div>
@@ -139,8 +141,8 @@
 <div class="accordion" id="invoicesAccordion">
   {% for invoice in invoices %}
   <div class="card mb-2">
-    <div class="card-header d-flex justify-content-between align-items-center" id="heading-{{ invoice.id }}">
-      <div class="d-flex align-items-center gap-2 flex-grow-1" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#collapse-{{ invoice.id }}" aria-expanded="false" aria-controls="collapse-{{ invoice.id }}">
+    <div class="card-header d-flex justify-content-between align-items-center" id="heading-{{ invoice.id|stringformat:"d" }}">
+      <div class="d-flex align-items-center gap-2 flex-grow-1" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#collapse-{{ invoice.id|stringformat:"d" }}" aria-expanded="false" aria-controls="collapse-{{ invoice.id|stringformat:"d" }}">
         <iconify-icon icon="mdi:chevron-right" class="font-20 text-muted js-chevron"></iconify-icon>
         <div>
           <h5 class="m-0 fw-medium">
@@ -150,24 +152,31 @@
         </div>
       </div>
       {% with remaining=invoice.remaining total=invoice.total %}
-      <div class="d-flex align-items-center gap-3 js-invoice" data-invoice-id="{{ invoice.id }}" data-status="{{ invoice.status }}" data-remaining="{{ remaining }}" data-total="{{ total }}">
-        <span id="invoice-status-{{ invoice.id }}" class="badge rounded-pill {% if invoice.status == 'open' %}bg-info{% elif invoice.status == 'closed' %}bg-warning{% else %}bg-success{% endif %}">{{ invoice.get_status_display }}</span>
+      <div class="d-flex align-items-center gap-3 js-invoice" data-invoice-id="{{ invoice.id|stringformat:"d" }}" data-status="{{ invoice.status }}" data-remaining="{{ remaining|stringformat:".2f" }}" data-total="{{ total|stringformat:".2f" }}" data-label="{{ invoice.card.name }}, {{ invoice.closing_date|date:"F Y"|lower }}" data-bank-id="{{ invoice.card.bank_id|stringformat:"d" }}" data-has-outflow="{% if invoice.outflow_id %}1{% endif %}">
+        <span id="invoice-status-{{ invoice.id|stringformat:"d" }}" class="badge rounded-pill {% if invoice.status == 'open' %}bg-info{% elif invoice.status == 'closed' %}bg-warning{% else %}bg-success{% endif %}">{{ invoice.get_status_display }}</span>
         <div class="text-end">
-          <h5 id="invoice-remaining-{{ invoice.id }}" class="m-0 fw-medium text-success">R$ {% if invoice.status == 'paid' %}{{ total|floatformat:"2g" }}{% else %}{{ remaining|floatformat:"2g" }}{% endif %}</h5>
-          <small id="invoice-total-{{ invoice.id }}" class="text-muted font-12{% if invoice.status == 'paid' or remaining == total %} d-none{% endif %}">de R$ {{ total|floatformat:"2g" }}</small>
+          <h5 id="invoice-remaining-{{ invoice.id|stringformat:"d" }}" class="m-0 fw-medium text-success">R$ {% if invoice.status == 'paid' %}{{ total|floatformat:"2g" }}{% else %}{{ remaining|floatformat:"2g" }}{% endif %}</h5>
+          <small id="invoice-total-{{ invoice.id|stringformat:"d" }}" class="text-muted font-12{% if invoice.status == 'paid' or remaining == total %} d-none{% endif %}">de R$ {{ total|floatformat:"2g" }}</small>
         </div>
         <button
           type="button"
           class="btn btn-ghost-success btn-sm btn-icon js-invoice-pay-btn{% if invoice.status == 'paid' %} d-none{% endif %}"
-          data-invoice-id="{{ invoice.id }}"
-          title="Marcar como Paga"
+          data-bs-toggle="modal"
+          data-bs-target="#invoice-pay-modal"
+          title="Pagar fatura"
+          aria-label="Pagar fatura"
         >
           <iconify-icon icon="mdi:check-circle" class="font-18"></iconify-icon>
         </button>
+        {% if invoice.status == 'paid' %}
+        <button type="button" class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#invoice-unpay-modal">
+          Desfazer pagamento
+        </button>
+        {% endif %}
       </div>
       {% endwith %}
     </div>
-    <div id="collapse-{{ invoice.id }}" class="accordion-collapse collapse" aria-labelledby="heading-{{ invoice.id }}" data-bs-parent="#invoicesAccordion">
+    <div id="collapse-{{ invoice.id|stringformat:"d" }}" class="accordion-collapse collapse" aria-labelledby="heading-{{ invoice.id|stringformat:"d" }}" data-bs-parent="#invoicesAccordion">
       <div class="card-body pt-2">
         <div class="table-responsive">
           <table class="table table-hover m-0">
@@ -184,7 +193,7 @@
             </thead>
             <tbody>
               {% for pay in invoice.prefetched_payments %}
-              <tr id="payment-row-{{ pay.id }}" class="{% if pay.paid %}is-paid{% endif %}" data-invoice-id="{{ invoice.id }}" data-value="{{ pay.value|default_if_none:'0' }}">
+              <tr id="payment-row-{{ pay.id|stringformat:"d" }}" class="{% if pay.paid %}is-paid{% endif %}" data-invoice-id="{{ invoice.id|stringformat:"d" }}" data-value="{{ pay.value|stringformat:".2f" }}">
                 <td><h5 class="m-0 fw-medium">{{ pay.name }}</h5></td>
                 <td>{{ pay.category|default:"-" }}</td>
                 <td>{{ pay.date_payment|date:"d/m/Y" }}</td>
@@ -194,7 +203,7 @@
                   <input
                     class="form-check-input js-payment-paid-checkbox"
                     type="checkbox"
-                    data-payment-id="{{ pay.id }}"
+                    data-payment-id="{{ pay.id|stringformat:"d" }}"
                     {% if pay.paid %}checked{% endif %}
                   >
                 </td>
@@ -225,7 +234,9 @@
 </div>
 {% endif %}
 
+{% include '_invoice_payment_modals.html' %}
+
 {% load static %}
-<script src="{% static 'app/js/payment_actions.js' %}?v=20261209-1"></script>
+<script src="{% static 'app/js/payment_actions.js' %}?v=20261230-1"></script>
 
 {% endblock %}

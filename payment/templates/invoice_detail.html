@@ -18,6 +18,8 @@
   </div>
 </div>
 
+{% include '_invoice_messages.html' %}
+
 <div class="card mt-3">
   <div class="card-header">
     <h4 class="header-title">{{ object.card.name }} - {{ object.card.bank.name }}</h4>
@@ -49,17 +51,26 @@
         <p class="fw-medium lead text-success">R$ {{ object.total|floatformat:"2g" }}</p>
       </div>
     </div>
+    {% if object.outflow %}
+    <p class="text-muted mb-0">
+      Paga com uma <a href="{% url 'outflow_detail' object.outflow.pk %}">saída</a> de
+      R$ {{ object.outflow.value|floatformat:"2g" }} em {{ object.outflow.bank.name }}, em {{ object.outflow.created_at|date:"d/m/Y" }}.
+    </p>
+    {% endif %}
   </div>
-  <div class="card-footer d-flex gap-2">
+  <div class="card-footer d-flex gap-2 js-invoice" data-invoice-id="{{ object.id|stringformat:"d" }}" data-status="{{ object.status }}" data-remaining="{{ object.remaining|stringformat:".2f" }}" data-total="{{ object.total|stringformat:".2f" }}" data-label="{{ object.card.name }}, {{ object.closing_date|date:"F Y"|lower }}" data-bank-id="{{ object.card.bank_id|stringformat:"d" }}" data-has-outflow="{% if object.outflow_id %}1{% endif %}">
     <a href="{% url 'invoice_list' %}" class="btn btn-light">Voltar para Faturas</a>
     {% if object.status != 'paid' %}
       <button
         type="button"
-        class="btn btn-success js-invoice-pay-btn"
-        data-invoice-id="{{ object.id }}"
+        class="btn btn-success"
+        data-bs-toggle="modal"
+        data-bs-target="#invoice-pay-modal"
       >
-        <iconify-icon icon="mdi:check-circle" class="me-1"></iconify-icon> Marcar como Paga
+        <iconify-icon icon="mdi:check-circle" class="me-1"></iconify-icon> Pagar fatura
       </button>
+    {% else %}
+      <button type="button" class="btn btn-light" data-bs-toggle="modal" data-bs-target="#invoice-unpay-modal">Desfazer pagamento</button>
     {% endif %}
   </div>
 </div>
@@ -109,7 +120,9 @@
   </div>
 </div>
 
+{% include '_invoice_payment_modals.html' %}
+
 {% load static %}
-<script src="{% static 'app/js/payment_actions.js' %}?v=20261209-1"></script>
+<script src="{% static 'app/js/payment_actions.js' %}?v=20261230-1"></script>
 
 {% endblock %}

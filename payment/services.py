@@ -9,7 +9,11 @@ from django.utils import timezone
 
 from auditing import actions
 from auditing.services import record_audit_event
+from categories.models import Category
+from outflows.services import delete_outflow, register_outflow
 from .models import Invoice, Payment
+
+INVOICE_CATEGORY_NAME = 'Cartão de Crédito'
 
 
 def _add_months(base_date, months):
@@ -294,6 +298,12 @@ def mark_payment_unpaid(*, user, payment_id):
         if not changed:
             return payment
 
+        # Reabrir só uma compra deixaria a saída da fatura inteira no banco.
+        if payment.invoice_id and payment.invoice.outflow_id:
+            raise ValidationError(
+                'Esta fatura foi paga com saída no banco. Use "Desfazer pagamento" na fatura.'
+            )
+
         payment.paid = False
         payment.save(update_fields=['paid', 'update_at'])
 
@@ -314,16 +324,46 @@ def mark_payment_unpaid(*, user, payment_id):
         return payment
 
 
+def _invoice_category(user):
+    category = Category.objects.filter(user=user, name__iexact=INVOICE_CATEGORY_NAME).first()
+    return category or Category.objects.create(
+        user=user,
+        name=INVOICE_CATEGORY_NAME,
+        description='Pagamentos de faturas de cartão',
+    )
+
+
 @transaction.atomic
-def mark_invoice_paid(invoice):
+def mark_invoice_paid(invoice, *, bank=None, expected_value=None):
+    """Marca a fatura como paga e, se um banco for informado, registra a saída nele.
+
+    A saída vale o que falta pagar. ``expected_value`` é o valor que a pessoa confirmou
+    na tela: se a fatura mudou desde então, nada é feito. Sem saldo, idem.
+    """
     invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
     changed = invoice.status != Invoice.PAID
     if not changed:
         invoice._status_changed = False
         return invoice
 
+    value = invoice.remaining.quantize(Decimal('0.01'))
+    if expected_value is not None and value != expected_value:
+        raise ValidationError('O valor da fatura mudou. Atualize a página e confira antes de pagar.')
+
+    if bank is not None and value > Decimal('0.00'):
+        suffix = f' {invoice.closing_date:%m/%Y}'
+        invoice.outflow = register_outflow(
+            user=invoice.card.user,
+            bank=bank,
+            value=value,
+            title=f'Fatura {invoice.card.name}'[:100 - len(suffix)] + suffix,
+            category=_invoice_category(invoice.card.user),
+            audit_description='Saída registrada pelo pagamento de fatura.',
+            audit_metadata={'invoice_id': invoice.pk},
+        )
+
     invoice.status = Invoice.PAID
-    invoice.save(update_fields=['status', 'updated_at'])
+    invoice.save(update_fields=['status', 'outflow', 'updated_at'])
     invoice.payments.update(paid=True)
     invoice._status_changed = True
     record_audit_event(
@@ -332,22 +372,27 @@ def mark_invoice_paid(invoice):
         resource_type='Invoice',
         resource_id=invoice.pk,
         description='Fatura marcada como paga.',
-        metadata={'card_id': invoice.card_id},
+        metadata={'card_id': invoice.card_id, 'outflow_id': invoice.outflow_id},
     )
     return invoice
 
 
 @transaction.atomic
 def mark_invoice_unpaid(invoice):
+    """Reabre a fatura e exclui a saída gerada no pagamento, devolvendo o valor ao banco."""
     invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
     changed = invoice.status == Invoice.PAID
     if not changed:
         invoice._status_changed = False
         return invoice
 
+    outflow = invoice.outflow
     today = timezone.localdate()
     invoice.status = Invoice.OPEN if invoice.closing_date >= today else Invoice.CLOSED
-    invoice.save(update_fields=['status', 'updated_at'])
+    invoice.outflow = None
+    invoice.save(update_fields=['status', 'outflow', 'updated_at'])
+    if outflow is not None:
+        delete_outflow(user=invoice.card.user, outflow=outflow)
     invoice.payments.update(paid=False)
     invoice._status_changed = True
     record_audit_event(

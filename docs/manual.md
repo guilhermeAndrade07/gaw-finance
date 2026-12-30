@@ -42,9 +42,17 @@ Depois disso, o login pede e-mail, senha e o código do aplicativo. O acesso val
 - O limite disponível desconta tudo o que ainda não foi pago, inclusive as parcelas futuras.
 - Sem o dia de fechamento e o de vencimento, o cartão não gera faturas.
 
-!!! warning "Marcar a fatura como paga não desconta do banco"
-    A marcação só muda a situação das compras e libera o limite. Para o saldo ficar certo, registre
-    também uma **saída** com o valor pago, no banco usado para pagar.
+### Pagar a fatura
+
+Ao clicar em pagar, uma janela mostra o valor e o banco do cartão. Com **Descontar do banco** ligado, o sistema registra
+uma saída nesse banco, com a data de hoje e a categoria Cartão de Crédito.
+
+- Pagou por outro banco? Troque na janela.
+- Já registrou essa saída? Desligue **Descontar do banco** para não contar duas vezes.
+- Se o banco não tiver saldo, nada é alterado.
+- Errou? Em **Mostrar Pagas**, use **Desfazer pagamento**: a saída é excluída e o valor volta ao banco.
+
+Marcar as compras como pagas **uma a uma**, na lista da fatura, não gera saída no banco.
 
 ## Assinaturas
 

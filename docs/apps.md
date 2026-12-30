@@ -145,6 +145,7 @@ Cartoes de credito e compras parceladas.
 
 - **Modelos**: `CreditCard` (user, bank, name, credit_limit, active), `Payment` (card, name, value, parcelas, paid)
 - **Views**: 10 CBVs + 2 DRF generics + 2 mark-paid/unpaid Views
+- **Pagamento da fatura**: `mark_invoice_paid()` registra a saida no banco e a liga em `Invoice.outflow`; `mark_invoice_unpaid()` desfaz
 - **Logica**: `PaymentCreateView` divide compras parceladas com `bulk_create`
 
 ## signatures

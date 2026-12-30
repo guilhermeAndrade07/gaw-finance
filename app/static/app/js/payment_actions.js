@@ -108,8 +108,8 @@
                     },
                 });
 
-                if (!response.ok) throw new Error('Erro ao atualizar compra.');
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar a compra. Tente novamente.');
 
                 const paid = typeof data.paid === 'boolean' ? data.paid : isChecked;
                 target.checked = paid;
@@ -120,34 +120,74 @@
                 updateSummaryTotal();
             } catch (error) {
                 target.checked = !isChecked;
-                window.alert('Não foi possível atualizar a compra. Tente novamente.');
+                window.alert(error.message);
             } finally {
                 target.disabled = false;
             }
         });
     });
 
-    document.querySelectorAll('.js-invoice-pay-btn').forEach((button) => {
-        button.addEventListener('click', async (event) => {
-            event.stopPropagation();
-            const invoiceId = button.dataset.invoiceId;
-            if (!invoiceId) return;
-            if (!window.confirm('Confirmar o pagamento desta fatura? Todas as compras serão marcadas como pagas.')) return;
+    // Janelas de pagar e de desfazer o pagamento: preenchidas com os dados da fatura clicada.
+    const setupInvoiceModal = (modal, action, fill) => {
+        if (!modal) return;
+        const form = modal.querySelector('form');
+        const errorBox = modal.querySelector('.js-modal-error');
+        const submit = form.querySelector('[type="submit"]');
 
+        modal.addEventListener('show.bs.modal', (event) => {
+            const invoice = event.relatedTarget.closest('.js-invoice');
+            form.dataset.invoiceId = invoice.dataset.invoiceId;
+            errorBox.classList.add('d-none');
+            modal.querySelector('.js-modal-invoice').textContent = invoice.dataset.label;
+            fill(invoice.dataset, form);
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            submit.disabled = true;
             try {
-                const response = await fetch(`/invoices/${invoiceId}/pay/`, {
+                const response = await fetch(`/invoices/${form.dataset.invoiceId}/${action}/`, {
                     method: 'POST',
                     headers: {
                         'X-CSRFToken': csrfToken,
                         'X-Requested-With': 'XMLHttpRequest',
                     },
+                    body: new FormData(form),
                 });
-                if (!response.ok) throw new Error('Erro ao pagar fatura.');
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || 'Não foi possível concluir. Tente novamente.');
                 window.location.reload();
             } catch (error) {
-                window.alert('Não foi possível pagar a fatura. Tente novamente.');
+                errorBox.textContent = error.message;
+                errorBox.classList.remove('d-none');
+                submit.disabled = false;
             }
         });
+    };
+
+    const payModal = document.getElementById('invoice-pay-modal');
+    if (payModal) {
+        const registerSwitch = payModal.querySelector('[name="register_outflow"]');
+        const syncBankFields = () => {
+            payModal.querySelector('.js-with-outflow').classList.toggle('d-none', !registerSwitch.checked);
+            payModal.querySelector('.js-without-outflow').classList.toggle('d-none', registerSwitch.checked);
+        };
+        registerSwitch.addEventListener('change', syncBankFields);
+
+        setupInvoiceModal(payModal, 'pay', (data, form) => {
+            form.elements.value.value = data.remaining;
+            form.elements.bank.value = data.bankId;
+            registerSwitch.checked = true;
+            syncBankFields();
+            payModal.querySelectorAll('.js-modal-value').forEach((element) => {
+                element.textContent = `R$ ${formatBRL(toNumber(data.remaining))}`;
+            });
+        });
+    }
+
+    const unpayModal = document.getElementById('invoice-unpay-modal');
+    setupInvoiceModal(unpayModal, 'unpay', (data) => {
+        unpayModal.querySelector('.js-has-outflow').classList.toggle('d-none', !data.hasOutflow);
     });
 
     document.querySelectorAll('[data-bs-toggle="collapse"]').forEach((header) => {

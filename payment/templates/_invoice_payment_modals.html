@@ -1,0 +1,61 @@
+<div class="modal fade" id="invoice-pay-modal" tabindex="-1" aria-labelledby="invoice-pay-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" class="modal-content">
+      {% csrf_token %}
+      <input type="hidden" name="value">
+      <div class="modal-header">
+        <h5 class="modal-title" id="invoice-pay-title">Pagar fatura</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted mb-1 js-modal-invoice"></p>
+        <p class="fs-3 fw-semibold mb-3 js-modal-value"></p>
+        <div class="form-check form-switch mb-3">
+          <input type="checkbox" class="form-check-input" role="switch" id="invoice-register-outflow" name="register_outflow" value="1" checked>
+          <label class="form-check-label fw-semibold" for="invoice-register-outflow">Descontar do banco</label>
+        </div>
+        <div class="js-with-outflow">
+          <label class="form-label" for="invoice-pay-bank">Banco usado no pagamento</label>
+          <select class="form-select mb-2" id="invoice-pay-bank" name="bank">
+            {% for bank in banks %}
+            <option value="{{ bank.pk|stringformat:"d" }}">{{ bank.name }} (saldo R$ {{ bank.current_balance|floatformat:"2g" }})</option>
+            {% endfor %}
+          </select>
+          <p class="text-muted small mb-0">
+            Uma saída de <strong class="js-modal-value"></strong> será registrada neste banco, com a data de hoje e a categoria Cartão de Crédito.
+          </p>
+        </div>
+        <p class="text-muted small mb-0 js-without-outflow d-none">
+          As compras serão marcadas como pagas e o saldo do banco não muda. Use se você já registrou essa saída.
+        </p>
+        <div class="alert alert-danger mt-3 mb-0 d-none js-modal-error" role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Pagar fatura</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="invoice-unpay-modal" tabindex="-1" aria-labelledby="invoice-unpay-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" class="modal-content">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title" id="invoice-unpay-title">Desfazer pagamento?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted mb-2 js-modal-invoice"></p>
+        <p class="mb-0">Todas as compras da fatura voltam a ficar em aberto e ocupam o limite do cartão.</p>
+        <p class="mt-2 mb-0 js-has-outflow">A saída registrada no pagamento será excluída e o valor volta para o banco.</p>
+        <div class="alert alert-danger mt-3 mb-0 d-none js-modal-error" role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-danger">Desfazer pagamento</button>
+      </div>
+    </form>
+  </div>
+</div>

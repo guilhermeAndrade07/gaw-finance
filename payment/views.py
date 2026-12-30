@@ -1,8 +1,10 @@
 from rest_framework import generics
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
+from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.urls import reverse_lazy
+from django.utils.formats import number_format
 from django.http import JsonResponse
 from django.http import HttpResponseRedirect
 from django.views import View
@@ -201,7 +203,10 @@ class PaymentMarkAsPaidView(LoginRequiredMixin, View):
 class PaymentMarkAsUnpaidView(LoginRequiredMixin, View):
     def post(self, request, pk):
         get_object_or_404(models.Payment, pk=pk, user=request.user)
-        payment = mark_payment_unpaid(user=request.user, payment_id=pk)
+        try:
+            payment = mark_payment_unpaid(user=request.user, payment_id=pk)
+        except ValidationError as exc:
+            return JsonResponse({'success': False, 'error': ' '.join(exc.messages)}, status=400)
 
         payload = _payment_state_payload(request.user, payment)
         if not getattr(payment, '_status_changed', False):
@@ -288,6 +293,7 @@ class InvoiceListView(LoginRequiredMixin, ListView):
             credit_available = credit['available']
 
         context['cards'] = cards
+        context['banks'] = Bank.objects.filter(user=self.request.user)
         context['selected_card'] = selected_card
         context['show_hidden'] = self._show_hidden()
         context['total_open'] = total_open
@@ -309,24 +315,47 @@ class InvoiceDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['payments'] = self.object.payments.all().order_by('date_payment')
+        context['banks'] = Bank.objects.filter(user=self.request.user)
         return context
 
 
 class InvoicePayView(LoginRequiredMixin, View):
     def post(self, request, pk):
         invoice = get_object_or_404(models.Invoice, pk=pk, card__user=request.user)
-        invoice = mark_invoice_paid(invoice)
+        bank = None
+        expected_value = None
+        try:
+            if request.POST.get('register_outflow') == '1':
+                bank = Bank.objects.filter(user=request.user, pk=int(request.POST.get('bank') or 0)).first()
+                if bank is None:
+                    raise ValidationError('Escolha o banco usado no pagamento.')
+                expected_value = Decimal(request.POST.get('value', ''))
+            invoice = mark_invoice_paid(invoice, bank=bank, expected_value=expected_value)
+        except ValidationError as exc:
+            return JsonResponse({'success': False, 'error': ' '.join(exc.messages)}, status=400)
+        except (ValueError, InvalidOperation):
+            return JsonResponse({'success': False, 'error': 'Dados do pagamento inválidos.'}, status=400)
 
         if not getattr(invoice, '_status_changed', False):
             return JsonResponse({'success': True, 'already_paid': True})
+        if invoice.outflow:
+            value = number_format(invoice.outflow.value, decimal_pos=2, force_grouping=True)
+            messages.success(request, f'Fatura paga. Saída de R$ {value} registrada em {bank.name}.')
+        else:
+            messages.success(request, 'Fatura marcada como paga, sem saída no banco.')
         return JsonResponse({'success': True})
 
 
 class InvoiceUnpayView(LoginRequiredMixin, View):
     def post(self, request, pk):
         invoice = get_object_or_404(models.Invoice, pk=pk, card__user=request.user)
+        had_outflow = invoice.outflow_id is not None
         invoice = mark_invoice_unpaid(invoice)
 
         if not getattr(invoice, '_status_changed', False):
             return JsonResponse({'success': True, 'already_unpaid': True})
+        messages.success(
+            request,
+            'Pagamento desfeito.' + (' A saída foi excluída e o valor voltou ao banco.' if had_outflow else ''),
+        )
         return JsonResponse({'success': True})
