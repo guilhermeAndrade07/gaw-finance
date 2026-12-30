@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}GAW Finance - Usuários{% endblock %}
+
+{% block content %}
+
+<div class="card page-title-box rounded-0">
+  <div class="d-flex align-items-sm-center flex-sm-row flex-column gap-2">
+    <div class="flex-grow-1">
+      <h4 class="font-18 fw-semibold mb-0">Usuários</h4>
+    </div>
+    <div class="text-end">
+      <ol class="breadcrumb m-0 py-0">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">GAW Finance</a></li>
+        <li class="breadcrumb-item active">Usuários</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+{% for message in messages %}
+<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} mt-3 mb-0" role="alert">
+  {{ message }}
+</div>
+{% endfor %}
+
+{% if new_invite %}
+<div class="card mt-3">
+  <div class="card-body">
+    <h5 class="card-title mb-1">Convite pronto para {{ new_invite.email }}</h5>
+    <p class="text-muted mb-3">
+      Envie este link à pessoa. Ele cria uma conta de <strong>{% if new_invite.is_superuser %}administrador{% else %}usuário comum{% endif %}</strong>,
+      funciona uma única vez e vale até {{ new_invite.expires_at }}.
+    </p>
+    <div class="input-group mb-2">
+      <input type="text" id="invite-url" class="form-control font-monospace" value="{{ new_invite.url }}" aria-label="Link do convite" readonly>
+      <button type="button" class="btn btn-primary" data-copy-target="invite-url" data-copied-text="Copiado!">
+        <i data-lucide="copy" class="font-16 me-1"></i><span>Copiar</span>
+      </button>
+    </div>
+    <p class="text-muted small mb-0">Copie agora: por segurança, o link não aparece de novo. Se perder, crie outro convite.</p>
+  </div>
+</div>
+{% endif %}
+
+<div class="list-toolbar-wrap">
+  <form method="get" action="{% url 'user_list' %}" class="list-toolbar">
+    {% include 'components/_list_search.html' with name='q' label='Buscar usuário' value=search %}
+    <a href="{% url 'user_list' %}" class="btn btn-light">Limpar</a>
+    <div class="list-toolbar-actions">
+      <a href="{% url 'invite_create' %}" class="btn btn-primary">
+        <i data-lucide="plus" class="font-16 me-1"></i> Novo convite
+      </a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-body pt-2">
+    <div class="table-responsive">
+      <table class="table table-hover m-0">
+        <thead>
+          <tr>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Usuário</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">E-mail</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Tipo</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">MFA</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Criado em</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Último login</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Ações</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for person in users %}
+          <tr>
+            <td>
+              <h5 class="m-0 fw-medium font-14">
+                {{ person.username }}
+                {% if person == user %}<span class="text-muted fw-normal">(você)</span>{% endif %}
+              </h5>
+            </td>
+            <td>{{ person.email|default:"-" }}</td>
+            <td>
+              {% if not person.is_active %}Desativado{% elif person.is_superuser %}Administrador{% else %}Comum{% endif %}
+            </td>
+            <td>
+              {% if person.mfa_setup.confirmed_at %}
+              <span class="badge bg-success-subtle text-success">Ativo</span>
+              {% else %}
+              <span class="badge bg-warning-subtle text-warning">Não configurado</span>
+              {% endif %}
+            </td>
+            <td>{{ person.date_joined|date:"d/m/Y" }}</td>
+            <td>{{ person.last_login|date:"d/m/Y H:i"|default:"Nunca entrou" }}</td>
+            <td>
+              {% if person != user and person.mfa_setup.confirmed_at %}
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reset-mfa-{{ person.pk }}">
+                Resetar MFA
+              </button>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-3">Nenhum usuário encontrado.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body pt-3">
+    <h5 class="card-title mb-2">Convites recentes</h5>
+    <div class="table-responsive">
+      <table class="table table-hover m-0">
+        <thead>
+          <tr>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">E-mail</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Tipo</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Criado em</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Vale até</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Situação</span></th>
+            <th><span class="fw-semibold text-uppercase font-12 text-muted">Ações</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for invite in invites %}
+          <tr{% if invite.status != 'pending' %} class="text-muted"{% endif %}>
+            <td>{{ invite.email }}</td>
+            <td>{% if invite.is_superuser %}Administrador{% else %}Comum{% endif %}</td>
+            <td>{{ invite.created_at|date:"d/m/Y H:i" }}</td>
+            <td>{{ invite.expires_at|date:"d/m/Y H:i" }}</td>
+            <td>
+              {% if invite.status == 'pending' %}
+              <span class="badge bg-warning-subtle text-warning">Pendente</span>
+              {% elif invite.status == 'used' %}
+              <span class="badge bg-success-subtle text-success">Usado</span>
+              {% elif invite.status == 'cancelled' %}
+              <span class="badge bg-secondary-subtle text-secondary">Cancelado</span>
+              {% else %}
+              <span class="badge bg-secondary-subtle text-secondary">Vencido</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if invite.status == 'pending' %}
+              <form method="post" action="{% url 'invite_cancel' invite.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="text-center text-muted py-3">Nenhum convite criado ainda.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% for person in users %}
+{% if person != user and person.mfa_setup.confirmed_at %}
+<div class="modal fade" id="reset-mfa-{{ person.pk }}" tabindex="-1" aria-labelledby="reset-mfa-{{ person.pk }}-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" action="{% url 'user_reset_mfa' person.pk %}" class="modal-content">
+      {% csrf_token %}
+      <div class="modal-header">
+        <h5 class="modal-title" id="reset-mfa-{{ person.pk }}-title">Resetar o MFA de {{ person.username }}?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <p>A pessoa sai de todos os aparelhos. No próximo acesso, entra com a senha e configura o MFA de novo.</p>
+        <p class="mb-0">Confirme antes, por telefone ou pessoalmente, que o pedido é mesmo dela: até a nova configuração, só a senha protege a conta.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Voltar</button>
+        <button type="submit" class="btn btn-danger">Resetar MFA</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endfor %}
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'app/js/custom/copy_to_clipboard.js' %}?v=20261227a"></script>
+{% endblock %}

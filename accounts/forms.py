@@ -124,6 +124,37 @@ class AccountEditForm(forms.Form):
         return account
 
 
+class InviteCreateForm(forms.Form):
+    DAYS_CHOICES = [(1, '1 dia'), (3, '3 dias'), (7, '7 dias'), (30, '30 dias')]
+
+    email = forms.EmailField(
+        label='E-mail da pessoa',
+        widget=forms.EmailInput(attrs={
+            'class': 'form-control',
+            'autocomplete': 'off',
+            'placeholder': 'pessoa@email.com',
+        }),
+    )
+    days = forms.TypedChoiceField(
+        label='Validade do link',
+        choices=DAYS_CHOICES,
+        coerce=int,
+        initial=7,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    is_superuser = forms.BooleanField(
+        label='Administrador',
+        required=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'role': 'switch'}),
+    )
+
+    def clean_email(self):
+        email = self.cleaned_data['email'].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError('Já existe uma conta com este e-mail.')
+        return email
+
+
 class InviteAcceptForm(forms.Form):
     name = forms.CharField(
         max_length=150,

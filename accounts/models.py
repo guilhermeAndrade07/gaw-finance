@@ -19,10 +19,15 @@ class Account(models.Model):
         return self.name
 
 
+class InviteQuerySet(models.QuerySet):
+    def pending(self):
+        return self.filter(used_at=None, cancelled_at=None, expires_at__gt=timezone.now())
+
+
 class Invite(models.Model):
     email = models.EmailField()
     token_hash = models.CharField(max_length=64, unique=True)
-    is_superuser = models.BooleanField(default=True)
+    is_superuser = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -32,7 +37,10 @@ class Invite(models.Model):
     )
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = InviteQuerySet.as_manager()
 
     class Meta:
         ordering = ['-created_at']
@@ -55,7 +63,15 @@ class Invite(models.Model):
 
     @property
     def is_valid(self):
-        return not self.is_used and not self.is_expired
+        return self.status == 'pending'
+
+    @property
+    def status(self):
+        if self.is_used:
+            return 'used'
+        if self.cancelled_at is not None:
+            return 'cancelled'
+        return 'expired' if self.is_expired else 'pending'
 
     def __str__(self):
         return f'{self.email} - {self.created_at}'

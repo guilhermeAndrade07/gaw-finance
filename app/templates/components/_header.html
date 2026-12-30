@@ -48,6 +48,12 @@
               <span>Painel administrativo</span>
             </a>
             {% endif %}
+            {% if user.is_superuser %}
+            <a href="{% url 'user_list' %}" class="dropdown-item">
+              <i data-lucide="users-round"></i>
+              <span>Usuários</span>
+            </a>
+            {% endif %}
             <div class="dropdown-divider"></div>
             <form action="{% url 'logout' %}" method="post" id="logout-form">
               {% csrf_token %}

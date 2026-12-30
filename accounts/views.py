@@ -91,7 +91,8 @@ class AccountListView(LoginRequiredMixin, ListView):
 
 def invite_accept(request, token):
     invite = get_object_or_404(Invite, token_hash=Invite.hash_token(token))
-    if not invite.is_valid:
+    # O e-mail pode ter ganhado uma conta depois do convite.
+    if not invite.is_valid or User.objects.filter(email__iexact=invite.email).exists():
         return render(request, 'accounts/invite_invalid.html', status=410)
 
     if request.method == 'POST':
@@ -101,6 +102,11 @@ def invite_accept(request, token):
         form = InviteAcceptForm(request.POST, invite_email=invite.email)
         if form.is_valid():
             with transaction.atomic():
+                # Trava e confere de novo: dois envios ao mesmo tempo não criam duas contas.
+                invite = Invite.objects.select_for_update().get(pk=invite.pk)
+                if not invite.is_valid:
+                    return render(request, 'accounts/invite_invalid.html', status=410)
+
                 user = User.objects.create_user(
                     username=form.cleaned_data['name'],
                     email=invite.email,
@@ -121,6 +127,15 @@ def invite_accept(request, token):
                 request,
                 user,
                 backend='django.contrib.auth.backends.ModelBackend',
+            )
+            record_audit_event(
+                action=actions.INVITE_ACCEPT,
+                user=user,
+                resource_type='Invite',
+                resource_id=invite.pk,
+                description='Conta criada por convite.',
+                metadata={'is_superuser': invite.is_superuser},
+                request=request,
             )
             return redirect('mfa_setup')
     else:
