@@ -156,7 +156,8 @@ def get_expenses_by_category(user, month=None, year=None, bank=None):
     }
 
 
-def get_months_list():
+def get_months_list(future_months=0):
+    """Mês atual e os sete anteriores, do mais novo ao mais antigo, com os próximos no topo."""
     months_pt_br = {
         1: 'Janeiro',
         2: 'Fevereiro',
@@ -175,7 +176,7 @@ def get_months_list():
     months_list = []
     today = date.today()
 
-    for i in range(0, 8):
+    for i in range(-future_months, 8):
         date_obj = shift_months(today, -i)
         month_name = months_pt_br[date_obj.month]
         months_list.append({

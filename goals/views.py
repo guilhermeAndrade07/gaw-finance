@@ -111,7 +111,7 @@ class MonthlyGoalDashboardView(LoginRequiredMixin, ListView):
                 'goals': json.loads(progress['goals']),
                 'goal_ids': json.loads(progress['goal_ids']),
             },
-            'months_list': metrics.get_months_list(),
+            'months_list': metrics.get_months_list(future_months=1),
             'selected_month': month,
             'selected_year': year,
             'period_label': f'{models.MONTHS_PT_BR.get(month, month)} de {year}',

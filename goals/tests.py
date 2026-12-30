@@ -1,11 +1,13 @@
 from datetime import date, datetime
 from decimal import Decimal
 import re
+from unittest import mock
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
+from app.metrics import get_months_list
 from banks.models import Bank
 from categories.models import Category
 from goals.models import MonthlyGoal
@@ -187,6 +189,24 @@ class MonthlyGoalTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Agosto de 2026')
         self.assertEqual(len(response.context['goals']), 1)
+
+    def test_dashboard_selector_offers_next_month(self):
+        login_with_mfa(self.client, self.user)
+        cases = [
+            (date(2026, 12, 30), '2027-01', 'Janeiro de 2027'),
+            (date(2027, 1, 31), '2027-02', 'Fevereiro de 2027'),
+        ]
+        for today, value, label in cases:
+            with self.subTest(today=today), mock.patch('app.metrics.date', wraps=date) as fake, \
+                    mock.patch('goals.views.date', wraps=date) as fake_view:
+                fake.today.return_value = fake_view.today.return_value = today
+                response = self.client.get(reverse('goal_dashboard'))
+                months = response.context['months_list']
+                self.assertEqual((months[0]['value'], months[0]['display']), (value, label))
+                self.assertEqual(len(months), 9)
+                # O mês atual continua selecionado ao abrir.
+                self.assertContains(response, f'<option value="{today:%Y-%m}" selected>')
+                self.assertEqual(get_months_list()[0]['value'], f'{today:%Y-%m}')
 
     def test_dashboard_renders_valid_json_data_element(self):
         import json
