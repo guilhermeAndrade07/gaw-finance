@@ -32,18 +32,9 @@ class BankCreateView(LoginRequiredMixin, UserScopedFormMixin, CreateView):
     success_url = reverse_lazy('bank_list')
 
     def form_valid(self, form):
-        self.object = form.save(commit=False)
-        self.object.balance = self.object.initial_balance
-        self.object.save()
-        self.handle_main_bank(form)
-        return super().form_valid(form)
-
-    def handle_main_bank(self, form):
-        """Coordena a flag de banco principal sem violar a unicidade por usuario."""
-        if form.cleaned_data.get('is_main'):
-            services.set_main_bank(self.request.user, self.object)
-        else:
-            services.ensure_main_bank(self.request.user, self.object)
+        form.instance.balance = form.instance.initial_balance
+        self.object = services.save_bank(self.request.user, form.instance)
+        return redirect(self.success_url)
 
 
 class BankDetailView(LoginRequiredMixin, UserScopedQuerySetMixin, DetailView):
@@ -58,12 +49,8 @@ class BankUpdateView(LoginRequiredMixin, UserScopedQuerySetMixin, UserScopedForm
     success_url = reverse_lazy('bank_list')
 
     def form_valid(self, form):
-        self.object = form.save()
-        if form.cleaned_data.get('is_main'):
-            services.set_main_bank(self.request.user, self.object)
-        else:
-            services.ensure_main_bank(self.request.user, self.object)
-        return super().form_valid(form)
+        self.object = services.save_bank(self.request.user, form.instance)
+        return redirect(self.success_url)
 
 
 class BankDeleteView(LoginRequiredMixin, UserScopedQuerySetMixin, DeleteView):

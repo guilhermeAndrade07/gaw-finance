@@ -52,3 +52,19 @@ def ensure_main_bank(user, bank):
     if not user_has_main_bank(user, exclude_pk=bank.pk):
         return set_main_bank(user, bank)
     return None
+
+
+def save_bank(user, bank):
+    """Salva um banco do usuario (novo ou editado) e ajusta o banco principal.
+
+    O banco e gravado primeiro sem a flag e so depois promovido: gravar ja como
+    principal violaria ``unique_main_bank_per_user`` se houvesse outro. Tudo na
+    mesma transacao, para uma falha nao deixar um registro pela metade.
+    """
+    with transaction.atomic():
+        wants_main = bank.is_main
+        bank.user = user
+        bank.is_main = False
+        bank.save()
+        promoted = set_main_bank(user, bank) if wants_main else ensure_main_bank(user, bank)
+    return promoted or bank

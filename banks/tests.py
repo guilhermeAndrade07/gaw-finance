@@ -193,3 +193,50 @@ class BankSetMainViewTests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.other_user_bank.refresh_from_db()
         self.assertFalse(self.other_user_bank.is_main)
+
+
+class BankFormViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='bank-form-user', password='pass123')
+        login_with_mfa(self.client, self.user)
+
+    def post(self, url, name, **extra):
+        data = {'name': name, 'account_type': 'Corrente', 'agency': 1, 'account': 11, **extra}
+        response = self.client.post(url, data)
+        self.assertRedirects(response, reverse('bank_list'))
+        return Bank.objects.get(name=name)
+
+    def create(self, name, **extra):
+        return self.post(reverse('bank_create'), name, initial_balance='150.00', **extra)
+
+    def mains(self):
+        return list(Bank.objects.filter(user=self.user, is_main=True).values_list('name', flat=True))
+
+    def test_first_bank_is_created_and_becomes_main(self):
+        bank = self.create('Primeiro')
+        self.assertEqual(bank.user, self.user)
+        self.assertEqual(bank.balance, bank.initial_balance)
+        self.assertEqual(self.mains(), ['Primeiro'])
+        self.assertFalse(Bank.objects.filter(user=None).exists())
+
+    def test_first_bank_marked_as_main(self):
+        self.create('Primeiro', is_main='on')
+        self.assertEqual(self.mains(), ['Primeiro'])
+
+    def test_second_bank_keeps_or_takes_main(self):
+        self.create('Primeiro')
+        self.create('Segundo')
+        self.assertEqual(self.mains(), ['Primeiro'])
+        self.create('Terceiro', is_main='on')
+        self.assertEqual(self.mains(), ['Terceiro'])
+
+    def test_edit_can_take_main_from_another_bank(self):
+        self.create('Primeiro')
+        second = self.create('Segundo')
+        self.post(reverse('bank_update', args=[second.pk]), 'Segundo editado', is_main='on')
+        self.assertEqual(self.mains(), ['Segundo editado'])
+
+    def test_unmarking_the_only_main_keeps_it_as_main(self):
+        bank = self.create('Primeiro')
+        self.post(reverse('bank_update', args=[bank.pk]), 'Primeiro editado')
+        self.assertEqual(self.mains(), ['Primeiro editado'])
