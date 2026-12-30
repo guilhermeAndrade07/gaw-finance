@@ -72,6 +72,8 @@ def create_finances(user, prefix, month, year):
         user=user, name=f'{prefix} Poupança', account_type='Poupança', agency=1, account=3,
         initial_balance=Decimal('500.00'), balance=Decimal('500.00'),
     )
+    # Só as categorias deste cenário: sem as padrão, que todo usuário novo recebe.
+    Category.objects.filter(user=user).delete()
     food = Category.objects.create(user=user, name=f'{prefix} Alimentação')
     home = Category.objects.create(user=user, name=f'{prefix} Moradia')
 

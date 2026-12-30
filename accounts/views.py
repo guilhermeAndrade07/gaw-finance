@@ -21,7 +21,6 @@ from django.views.generic import ListView
 from auditing import actions
 from auditing.services import record_audit_event
 from authentication.services import blacklist_user_tokens
-from categories.defaults import create_default_categories
 from .forms import (
     AccountEditForm,
     EmailAuthenticationForm,
@@ -114,8 +113,6 @@ def invite_accept(request, token):
                 account, _ = Account.objects.get_or_create(user=user)
                 account.name = form.cleaned_data['name']
                 account.save(update_fields=['name', 'updated_at'])
-
-                create_default_categories(user)
 
                 invite.used_at = timezone.now()
                 invite.save(update_fields=['used_at'])

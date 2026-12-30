@@ -34,8 +34,8 @@ class FirstStepsTests(TestCase):
         self.submit('bank_create', name='Banco B', account_type='Corrente', agency=1, account=2, initial_balance='0')
         bank, other = Bank.objects.get(name='Banco A', **mine), Bank.objects.get(name='Banco B', **mine)
 
-        self.submit('category_create', name='Mercado')
-        category = Category.objects.get(name='Mercado', **mine)
+        self.submit('category_create', name='Pets')
+        category = Category.objects.get(name='Pets', **mine)
 
         self.submit('inflow_create', title='Salário', bank=bank.pk, value='100')
         self.submit('outflow_create', title='Compra', bank=bank.pk, category=category.pk, value='30')

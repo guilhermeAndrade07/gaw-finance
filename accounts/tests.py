@@ -202,6 +202,12 @@ class OwnerInviteTests(TestCase):
         self.assertRedirects(response, reverse('mfa_setup'))
         self.assertEqual(sorted(categories), sorted(DEFAULT_CATEGORY_NAMES))
 
+    def test_any_new_user_gets_default_categories_once(self):
+        user = User.objects.create_superuser('pelo-servidor', 'servidor@gawfinance.com', 'senha-forte-123')
+        user.save()
+        names = Category.objects.filter(user=user).values_list('name', flat=True)
+        self.assertEqual(sorted(names), sorted(DEFAULT_CATEGORY_NAMES))
+
     def test_expired_invite_cannot_be_used(self):
         token = Invite.generate_token()
         Invite.objects.create(
