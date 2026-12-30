@@ -3,6 +3,7 @@ import hashlib
 import json
 import secrets
 from datetime import timedelta
+from unittest import mock
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pyotp
@@ -291,7 +292,9 @@ class RedirectUriPolicyTests(OAuthTestMixin, TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(AuditEvent.objects.filter(action=actions.ASSISTANT_CLIENT_REGISTER).count(), 2)
 
-    def test_dcr_is_rate_limited(self):
+    # Relógio parado: a contagem zera a cada hora cheia, e o teste pode atravessá-la.
+    @mock.patch('accounts.rate_limit.time', **{'time.return_value': 1_800_000_000})
+    def test_dcr_is_rate_limited(self, _clock):
         statuses = [self.register(['https://claude.ai/cb']).status_code for _ in range(21)]
         self.assertEqual(statuses[-1], 429)
 

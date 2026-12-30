@@ -383,6 +383,8 @@ OAUTH2_PROVIDER = {
     'DCR_ENABLED': True,
     'DCR_REGISTRATION_PERMISSION_CLASSES': ('oauth2_provider.dcr.AllowAllDCRPermission',),
     'CIMD_ENABLED': True,
+    # Aceita clientes que declaram tipos de autorização a mais (caso do Claude).
+    'CIMD_METADATA_FETCHER': 'assistant.cimd.AssistantMetadataFetcher',
     'OAUTH2_RESPONSE_TYPES_SUPPORTED': ['code'],
     'OAUTH2_GRANT_TYPES_SUPPORTED': ['authorization_code', 'refresh_token'],
     'OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED': ['none', 'client_secret_post', 'client_secret_basic'],
