@@ -1,5 +1,5 @@
-site_name: GAW Finance - Documentacao
-site_description: Documentacao do sistema de gestao financeira pessoal GAW Finance
+site_name: GAW Finance - Documentação
+site_description: Documentação do sistema de gestão financeira pessoal GAW Finance
 site_url: https://guilhermeAndrade07.github.io/gaw-finance
 repo_url: https://github.com/guilhermeAndrade07/gaw-finance
 repo_name: gaw-finance
@@ -45,11 +45,15 @@ markdown_extensions:
           format: !!python/name:mermaid2.fence_mermaid
 
 nav:
-  - Inicio: index.md
-  - Arquitetura: arquitetura.md
-  - Apps: apps.md
-  - Deploy: deploy.md
-  - Assistente de IA: assistente-ia.md
-  - Liberacao: liberacao.md
-  - Desenvolvimento: desenvolvimento.md
-  - API: api.md
+  - Início: index.md
+  - Manual de uso: manual.md
+  - Administração:
+      - Usuários e rotina: administracao.md
+      - Deploy: deploy.md
+      - Liberação: liberacao.md
+  - Técnico:
+      - Desenvolvimento: desenvolvimento.md
+      - Arquitetura: arquitetura.md
+      - Apps: apps.md
+      - Assistente de IA: assistente-ia.md
+      - API: api.md

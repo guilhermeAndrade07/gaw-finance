@@ -39,7 +39,12 @@ python manage.py runserver
 
 ```bash
 docker compose up -d --build
+docker compose exec app python manage.py migrate
+docker compose exec app python manage.py collectstatic --noinput
 ```
+
+Sobe também o servidor MCP, em `http://localhost:8001/mcp`. Repita os três comandos depois de alterar o código: a
+imagem guarda uma cópia dele. Não use `down -v`, que apaga o banco local.
 
 Acesse `http://localhost:8000/`.
 
@@ -88,6 +93,11 @@ python manage.py check
 | `wait_for_db` | Aguarda o banco de dados com retry |
 | `migrate_safe` | Migrations com advisory lock (multi-replica) |
 | `load_fake_data` | Carga de dados de demonstracao |
+| `create_owner_invite` | Convite de administrador pelo terminal |
+| `reconcile_balances` | Compara o saldo guardado com o calculado (`--apply` corrige) |
+| `backfill_invoices` | Cria faturas para compras antigas sem fatura |
+| `generate_signature_charges` | Gera agora as cobrancas das assinaturas |
+| `prune_audit_events` | Apaga eventos de auditoria antigos |
 
 ## Celery Local (opcional)
 
@@ -124,7 +134,8 @@ Acesse `http://localhost:8000/dj-celery-panel/` para visualizar tasks, workers e
 ```
 gaw-finance/
 ├── app/              # Configuracoes globais, Celery, dashboard
-├── accounts/         # Contas de usuario
+├── accounts/         # Contas, convites, MFA e tela Usuarios
+├── assistant/        # Assistente de IA (OAuth e servidor MCP)
 ├── authentication/   # JWT endpoints
 ├── banks/            # Bancos
 ├── categories/       # Categorias
@@ -145,6 +156,8 @@ gaw-finance/
 ├── compose.prod.yml  # Producao
 ├── entrypoint.sh     # App entrypoint
 ├── entrypoint-celery.sh  # Celery entrypoint
+├── entrypoint-mcp.sh     # Servidor MCP
+├── entrypoint-release.sh # Migracoes e estaticos no deploy
 ├── gunicorn.conf.py
 ├── mkdocs.yml
 └── requirements.txt

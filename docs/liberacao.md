@@ -1,4 +1,4 @@
-# Liberacao e gate final
+# Liberação e gate final
 
 Este documento define o gate obrigatorio antes de publicar uma nova versao do GAW Finance.
 
@@ -62,7 +62,7 @@ curl -fsS https://finance.gawsystems.com.br/.well-known/oauth-protected-resource
 
 Verifique tambem:
 
-- login por email;
+- login por e-mail;
 - MFA;
 - dashboard;
 - criacao de uma saida de teste;

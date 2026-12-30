@@ -40,7 +40,7 @@ IA do usuário
   │ 5. /oauth/authorize/ → login + MFA + consentimento → code (+ iss)
   │ 6. /oauth/token/ (PKCE + resource) → access/refresh token
   ▼
-Traefik
+nginx da VPS (limite de 60 requisições/minuto por IP no MCP)
   ├─ /mcp e /.well-known/oauth-protected-resource*  → serviço "mcp" (uvicorn, SDK oficial)
   └─ /oauth/*, /.well-known/oauth-authorization-server, resto → app Django (gunicorn)
 ```
@@ -108,9 +108,11 @@ saldo insuficiente) e geram evento de auditoria identificando a IA.
 | 2 | MCP: ferramentas de consulta + testes de isolamento entre usuários | ✅ concluída |
 | 3 | MCP: lançar entrada/saída + checagem de `finance:write` | ✅ concluída |
 | 4 | Aba Assistente de IA + "Minhas conexões" | ✅ concluída |
-| 5 | Infra: serviço `mcp` no compose/stack, rotas Traefik, healthcheck | ✅ concluída |
-| 6 | Teste real na VPS com Claude e ChatGPT | pendente |
-| 7 | Documentação final | pendente |
+| 5 | Infra: serviço `mcp`, rotas públicas, healthcheck | ✅ concluída |
+| 6 | Deploy na VPS e teste real | ✅ Claude; falta testar o ChatGPT |
+| 7 | Documentação final | ✅ concluída |
+
+As seções "Resultado da etapa" abaixo são o registro de cada fase, na época em que foi feita.
 
 ## Resultado da etapa 0
 
@@ -301,12 +303,15 @@ Fluxo completo simulado contra uma cópia do banco (25/25 verificações):
 - `docker stack config` valida o `stack.yml`; `bash -n` nos scripts; validação de produção do `settings.py`
   conferida (recusa localhost/URLs incoerentes, aceita a configuração correta).
 
-### Pendências para a etapa 6 (VPS)
+## Resultado da etapa 6
 
-- Atualizar o `.env.prod` **da VPS**: `DOMAIN=finance.gawsystems.com.br`, `ALLOWED_HOSTS` e
-  `CSRF_TRUSTED_ORIGINS` com o novo domínio.
-- DNS na Cloudflare: registro de `finance.gawsystems.com.br` (proxy ligado) apontando para a VPS; manter o
-  do domínio antigo para o redirecionamento funcionar.
+No ar desde 30/12/2026, em Docker Compose atrás do nginx da VPS.
+
+- **Claude**: conectou, consultou e lançou uma entrada com sucesso.
+- **Registro por CIMD**: o documento do Claude declara também o tipo `jwt-bearer`, que o sistema não oferece, e a
+  django-oauth-toolkit recusava o documento inteiro (*Invalid client_id parameter value*). `assistant/cimd.py` ignora
+  os tipos não suportados e mantém as demais proteções; testes em `assistant/test_cimd.py`.
+- **ChatGPT**: ainda não testado.
 
 ## Limitações conhecidas
 

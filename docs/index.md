@@ -1,34 +1,37 @@
 # GAW Finance
 
-Sistema de gestao financeira pessoal desenvolvido com Django.
+Sistema de gestão financeira pessoal, no ar em `https://finance.gawsystems.com.br`.
 
-## Visao Geral
+## Por onde começar
 
-O GAW Finance ajuda a organizar:
+| Você quer | Leia |
+|---|---|
+| Usar o sistema | [Manual de uso](manual.md) |
+| Convidar pessoas, resetar MFA, cuidar da VPS | [Administração](administracao.md) |
+| Publicar uma versão ou instalar do zero | [Deploy](deploy.md) e [Liberação](liberacao.md) |
+| Entender ou alterar o código | [Desenvolvimento](desenvolvimento.md), [Arquitetura](arquitetura.md) e [Apps](apps.md) |
+| Entender a conexão com IAs | [Assistente de IA](assistente-ia.md) |
 
-- **Bancos** - contas bancarias com saldo inicial e atual
-- **Categorias** - organizacao de despesas
-- **Entradas** - registro de dinheiro recebido
-- **Saidas** - registro de gastos vinculados a categorias
-- **Cartao de Credito** - compras parceladas e controle de limite
-- **Assinaturas** - cobrancas recorrentes mensais
-- **Metas** - limites de gasto mensal por categoria com acompanhamento de progresso
-- **Investimentos** - ativos, aportes e resgates
-- **Relatorios** - exportacao em PDF (fluxo de caixa, despesas por categoria, investimentos)
+## O que o sistema faz
 
-## Stack Tecnologica
+- **Bancos, entradas, saídas e transferências**, com saldo calculado
+- **Cartão de crédito**, com parcelas, faturas e limite
+- **Assinaturas** cobradas todo mês no cartão
+- **Metas** de gasto por categoria
+- **Investimentos**, com aportes e resgates
+- **Relatórios** em PDF
+- **Assistente de IA**: consultas e lançamentos conversando com o Claude e outras IAs
+- **Usuários** por convite, com MFA obrigatório e auditoria
+
+## Tecnologias
 
 | Componente | Tecnologia |
 |---|---|
-| Backend | Django 6.0.1, Python 3.13 |
-| API | Django REST Framework + SimpleJWT |
-| Banco de Dados | PostgreSQL (prod) / SQLite (dev) |
-| Cache/Result Backend | Redis |
-| Mensageria | RabbitMQ |
-| Tasks Assincronas | Celery (worker + beat) |
-| Reverse Proxy | nginx |
-| Static Files | WhiteNoise |
-| PDF | ReportLab + PyPDF |
-| Deploy | Docker Compose |
-| CI/CD | GitHub Actions |
-| Documentacao | MKDocs + Mermaid |
+| Backend | Python 3.13, Django 6.0 |
+| Banco de dados | PostgreSQL 16 (Docker e produção), SQLite (sem Docker) |
+| Cache e resultados | Redis 7 |
+| Fila e tarefas | RabbitMQ 4, Celery |
+| Assistente de IA | SDK oficial do MCP, django-oauth-toolkit (OAuth 2.1) |
+| Arquivos estáticos | WhiteNoise |
+| PDF | ReportLab e pypdf |
+| Produção | Docker Compose atrás do nginx, imagem publicada pelo GitHub Actions |

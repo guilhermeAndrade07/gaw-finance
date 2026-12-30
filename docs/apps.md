@@ -17,6 +17,8 @@ graph LR
     Investments[investments]
     Reports[reports]
     Goals[goals]
+    Assistant[assistant]
+    Auditing[auditing]
 
     App --> Accounts
     App --> Auth
@@ -30,6 +32,8 @@ graph LR
     App --> Investments
     App --> Reports
     App --> Goals
+    App --> Assistant
+    App --> Auditing
 ```
 
 ## app
@@ -52,15 +56,31 @@ Configuracoes globais do projeto.
 
 ## accounts
 
-Cadastro e edicao de contas de usuario.
+Contas, convites e MFA.
 
-- **Modelo**: `Account` (OneToOne com User, campo `name`)
-- **Signal**: `post_save` em User cria Account automaticamente
-- **Views**: `AccountListView` (CBV), `account_create` e `account_edit` (FBVs)
+- **Modelos**: `Account` (OneToOne com User), `Invite` (guarda só o hash do link), `MFASetup`, `RecoveryCode`
+- **Signal**: `post_save` em User cria a `Account` e as categorias padrão de todo usuário novo
+- **Views** (`views.py`): login, aceite do convite, configuração e verificação do MFA, perfil e troca de senha
+- **Tela Usuários** (`user_admin.py`, só superusuários): lista, novo convite, cancelar convite e resetar MFA
+- **`MFAMiddleware`**: exige MFA de todo usuário autenticado; a verificação vale 48 horas
+- **`create_owner_invite`**: gera pelo terminal um convite de administrador
+- **`testing.py`**: `login_with_mfa()`, para testes que precisam de um usuário já verificado
+
+## assistant
+
+Conexão com IAs: autorização OAuth, servidor MCP e tela *Assistente de IA*. Ver [Assistente de IA](assistente-ia.md).
+
+## auditing
+
+Registro de eventos importantes, consultado no Painel administrativo.
+
+- **Modelo**: `AuditEvent`; os nomes das ações ficam em `actions.py`
+- **Service**: `record_audit_event()`
+- **Tarefa diária**: `prune_audit_events` apaga eventos com mais de 365 dias (`AUDIT_RETENTION_DAYS`)
 
 ## authentication
 
-Endpoints JWT usando SimpleJWT.
+Endpoints JWT usando SimpleJWT. Desligados em producao (ver [API](api.md)).
 
 | Rota | View |
 |---|---|
@@ -113,7 +133,7 @@ Transferencias internas entre bancos, sem criacao de entrada ou saida.
 Metas de gasto mensal por categoria com acompanhamento de progresso.
 
 - **Modelo**: `MonthlyGoal` (user FK, category FK opcional, value, month, year)
-- **Regras de unicidade**: 1 meta por (user, categoria, mes, ano); quando `category` e nula, 1 meta geral por (user, mes, ano) — `UniqueConstraint` condicionais no `Meta`
+- **Regras de unicidade**: 1 meta por (user, categoria, mes, ano); quando `category` e nula, 1 meta por (user, mes, ano), que soma so as saidas sem categoria — `UniqueConstraint` condicionais no `Meta`
 - **Checks**: valor > 0 e ano entre 2000 e 2100 (`CheckConstraint`)
 - **Views**: 5 CBVs (list, create, update, delete, dashboard) + 2 DRF generics + AJAX `/api/goal-progress/`
 - **Dashboard**: grafico de progresso preenchido via `json_script` + `goal_dashboard.js` (cores theme-aware)

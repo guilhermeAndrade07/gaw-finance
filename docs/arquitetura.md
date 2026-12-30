@@ -4,7 +4,7 @@
 
 ```mermaid
 graph TB
-    Internet[Internet / Cloudflare] --> Nginx[nginx da VPS<br/>TLS, limite do MCP]
+    Internet[Internet] --> Nginx[nginx da VPS<br/>TLS, limite do MCP]
 
     subgraph "Docker Compose (gaw_finance)"
         App[Django App<br/>Gunicorn]
@@ -40,20 +40,17 @@ graph TB
 ```mermaid
 sequenceDiagram
     participant U as Usuario
-    participant CF as Cloudflare
     participant T as nginx
     participant A as Django App
     participant DB as PostgreSQL
     participant R as Redis
 
-    U->>CF: HTTPS Request
-    CF->>T: HTTPS
+    U->>T: HTTPS
     T->>A: HTTP em 127.0.0.1
     A->>DB: Query
     A->>R: Cache lookup
     A->>T: Response
-    T->>CF: HTTPS Response
-    CF->>U: HTTPS Response
+    T->>U: HTTPS
 ```
 
 ## Celery Task Flow
@@ -82,7 +79,9 @@ sequenceDiagram
 | `rabbitmq_data` | Filas e mensagens do RabbitMQ |
 | `media_data` | Arquivos de media do Django |
 | `static_data` | Arquivos estaticos coletados |
-| `letsencrypt_data` | Certificados TLS do Let's Encrypt |
+
+Os certificados HTTPS ficam no próprio servidor, em `/etc/letsencrypt`, e não em um volume.
+O DNS está na Cloudflare, com o proxy desligado (ver [Deploy](deploy.md#cloudflare)).
 
 ## Docker Secrets
 
@@ -90,4 +89,7 @@ sequenceDiagram
 |---|---|
 | `gaw_secret_key` | Django SECRET_KEY |
 | `gaw_db_password` | Senha do PostgreSQL |
-| `CLOUDFLARE_DNS_API_TOKEN` | Token da API do Cloudflare para DNS-01 challenge |
+| `gaw_rabbitmq_password` | Senha do RabbitMQ, lida pelo sistema |
+| `gaw_rabbitmq.conf` | Usuário e senha padrão, lidos pelo RabbitMQ |
+
+São arquivos em `secrets/`, gerados por `scripts/init_secrets.sh`.
