@@ -40,6 +40,11 @@ class PasswordChangeFormStyled(PasswordChangeForm):
 
 
 class EmailAuthenticationForm(AuthenticationForm):
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        'invalid_login': 'E-mail ou senha incorretos.',
+    }
+
     username = forms.CharField(
         required=False,
         widget=forms.HiddenInput(attrs={'value': ''}),
